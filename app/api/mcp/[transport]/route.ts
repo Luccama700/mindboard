@@ -97,6 +97,11 @@ import {
   SOURCE_TITLE_MAX,
 } from "@/app/lib/mcp/course-ops";
 import { proposeGenerateAudioOverview } from "@/app/lib/learn/episodes";
+import { listJoints, logJoint, removeJoint, JOINT_DAYS_MAX, JOINT_MAX_GRAMS } from "@/app/lib/mcp/joints";
+import { setDailyLog } from "@/app/lib/mcp/daily-log-direct";
+import { BRIEF_DAYS_MAX, listTasksBrief } from "@/app/lib/mcp/tasks-brief";
+import { listPetCare, logPetCare } from "@/app/lib/mcp/pet-care";
+import { PET_CARE_DAYS_MAX, PET_CARE_KINDS } from "@/app/lib/pets/care";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -1311,6 +1316,145 @@ const mcpHandler = createMcpHandler(
           return result.ok
             ? ok({ imported: result.imported, skipped: result.skipped })
             : fail(result.error ?? "ingest failed");
+        }),
+    );
+
+    // ---------- widget tools (fenced single-call writes + small reads) ----------
+    // The iPhone widgets make ONE tool call per tap, so these writes cannot use
+    // propose -> confirm_action. Same structural fence as capture_to_brain:
+    // each write touches one table, only the caller's own rows, with bounded
+    // values, and nothing is hard-deleted (remove_joint is a soft delete).
+    // None is destructive, financial, a setting or paid generation, so none
+    // belongs behind requiresAppApproval. Reasoning per tool: the header of
+    // app/lib/mcp/joints.ts, daily-log-direct.ts and app/lib/pets/care.ts.
+    // These are the only tools that carry MCP annotations; readOnlyHint marks
+    // the reads so a client can call them without asking.
+    server.registerTool(
+      "log_joint",
+      {
+        title: "Log a joint",
+        description:
+          `Record one joint right now (or at \`at\`, an ISO timestamp with offset). grams: the widget sizes are 0.5, 1 and 1.5; any amount above 0 up to ${JOINT_MAX_GRAMS} is accepted. Writes immediately, no confirm_action. Returns { id, grams, at, today: { date, count, grams } } in the user's time zone.`,
+        inputSchema: {
+          grams: z.number().positive().max(JOINT_MAX_GRAMS),
+          at: z.string().max(64).optional(),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      },
+      (args, extra) =>
+        guard(async () => {
+          const r = await logJoint(uid(extra), args);
+          return r.ok ? ok(r.value) : fail(r.error);
+        }),
+    );
+
+    server.registerTool(
+      "remove_joint",
+      {
+        title: "Undo a logged joint",
+        description:
+          "Undo one joint: the entry with this id, else today's latest entry of this grams size, else today's latest entry. A soft delete (the row is kept, marked removed), so it is reversible by logging again. Writes immediately, no confirm_action. Returns { removed: { id, grams, at } | null, today: { date, count, grams } }; removed is null when there was nothing to undo today.",
+        inputSchema: {
+          id: z.string().uuid().optional(),
+          grams: z.number().positive().max(JOINT_MAX_GRAMS).optional(),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      },
+      (args, extra) =>
+        guard(async () => {
+          const r = await removeJoint(uid(extra), args);
+          return r.ok ? ok(r.value) : fail(r.error);
+        }),
+    );
+
+    server.registerTool(
+      "list_joints",
+      {
+        title: "Joint log",
+        description:
+          `Joint usage in the user's time zone. Returns { today: { date, count, grams, last_at, by_size: { "0.5": n, "1": n, "1.5": n, ... } }, days: [{ date, count, grams }] } with one entry per day for the last \`days\` days (default 30, max ${JOINT_DAYS_MAX}), oldest first, zero days included.`,
+        inputSchema: { days: z.number().int().min(1).max(JOINT_DAYS_MAX).optional() },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      },
+      (args, extra) =>
+        guard(async () => {
+          const r = await listJoints(uid(extra), args);
+          return r.ok ? ok(r.value) : fail(r.error);
+        }),
+    );
+
+    server.registerTool(
+      "set_daily_log",
+      {
+        title: "Set a day's check-in",
+        description:
+          "Write a day's check-in in one call (no confirm_action): mood 1-5, energy 1-5, optional sleepHours 0-24, optional date YYYY-MM-DD (default today in the user's zone; not in the future, at most 365 days back). Overwrites that day's mood and energy. sleepHours omitted keeps the stored value, null clears it. Same storage as log_daily / list_daily_logs. Returns { date, mood, energy, sleepHours }.",
+        inputSchema: {
+          mood: z.number().int().min(1).max(5),
+          energy: z.number().int().min(1).max(5),
+          sleepHours: z.number().min(0).max(24).nullish(),
+          date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      },
+      (args, extra) =>
+        guard(async () => {
+          const r = await setDailyLog(uid(extra), args);
+          return r.ok ? ok(r.value) : fail(r.error);
+        }),
+    );
+
+    server.registerTool(
+      "list_tasks_brief",
+      {
+        title: "Brief task list",
+        description:
+          `Open tasks for a small screen: { today, days, overdue (a count), undated (a count), items: [{ id, title, due_date, group_name, priority }], truncated }. items are the open tasks due from today through the next \`days\` days (default 14, max ${BRIEF_DAYS_MAX}), at most 60, soonest first. No notes. status narrows to 'todo' or 'doing'. Use list_tasks for full detail.`,
+        inputSchema: {
+          status: z.enum(["todo", "doing"]).optional(),
+          days: z.number().int().min(1).max(BRIEF_DAYS_MAX).optional(),
+        },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      },
+      (args, extra) =>
+        guard(async () => {
+          const r = await listTasksBrief(uid(extra), args);
+          return r.ok ? ok(r.value) : fail(r.error);
+        }),
+    );
+
+    server.registerTool(
+      "log_pet_care",
+      {
+        title: "Log Taiga's care",
+        description:
+          "Record one thing done for Taiga the cat, now (or at `at`, an ISO timestamp with offset, at most 60 days back): fed_am, fed_pm, in (she is inside), litter, water or play. Writes immediately, no confirm_action; by is the user's first name. The same log is shared with the roommate's share link. Returns { id, kind, at, by, today: { date, last: { <kind>: { at, by } | null }, done: [kinds done today], days_since: { litter, water } } }.",
+        inputSchema: {
+          kind: z.enum(PET_CARE_KINDS),
+          at: z.string().max(64).optional(),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      },
+      (args, extra) =>
+        guard(async () => {
+          const r = await logPetCare(uid(extra), args);
+          return r.ok ? ok(r.value) : fail(r.error);
+        }),
+    );
+
+    server.registerTool(
+      "list_pet_care",
+      {
+        title: "Taiga's care log",
+        description:
+          `Taiga's care log in the user's time zone: { pet, today: { date, last: { <kind>: { at, by } | null }, done, days_since: { litter, water } }, days: [{ date, kinds }] } for the last \`days\` days (default 7, max ${PET_CARE_DAYS_MAX}), oldest first.`,
+        inputSchema: { days: z.number().int().min(1).max(PET_CARE_DAYS_MAX).optional() },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      },
+      (args, extra) =>
+        guard(async () => {
+          const r = await listPetCare(uid(extra), args);
+          return r.ok ? ok(r.value) : fail(r.error);
         }),
     );
 

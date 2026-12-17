@@ -23,6 +23,7 @@ import type { KeyProvider } from "@/app/lib/connections/types";
 import { getUserPreferences } from "@/app/lib/data/settings";
 import { getVaultSettings } from "@/app/lib/brain/vault";
 import { ConnectedApps } from "./connected-apps";
+import { TaigaShareLinks } from "./taiga-share-links";
 import { McpConnectionCard } from "./mcp-connection-card";
 import { AgentModelsForm } from "./agent-models-form";
 import { DataFlows } from "./data-flows";
@@ -228,6 +229,13 @@ export default async function SettingsPage() {
         <SectionRuler label="connected apps" />
         <ConnectedApps userId={user.id} />
       </section>
+
+      {isDeploymentOwner(user.id, process.env) && (
+        <section className="space-y-3">
+          <SectionRuler label="taiga share links" />
+          <TaigaShareLinks userId={user.id} />
+        </section>
+      )}
 
       <section className="space-y-4">
         <SectionRuler label="help" />
