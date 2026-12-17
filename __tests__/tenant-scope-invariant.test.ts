@@ -48,6 +48,11 @@ const SCOPED_DIRS = [
   "app/lib/agent",
   "app/lib/connections",
   "app/lib/inventory",
+  // Taiga's care log and its share links. share.ts runs on the service client
+  // for an UNAUTHENTICATED visitor (the /share/taiga/<token> page), so it is
+  // exactly where a missing tenant filter would matter most.
+  "app/lib/pets",
+  "app/share",
   // The v2 engine. Its store/supabase.ts runs on the service client (the
   // client arrives as a parameter and the cron/webhook routes hand it the
   // service one), so the tree has to be scanned here or behaviour 9 of its
@@ -215,6 +220,17 @@ const ALLOWLIST: Allow[] = [
       "This IS the identity lookup. A presented mbp_ token is hashed and the row it matches " +
       "defines who the caller is, so there is no user_id to filter by yet — filtering would " +
       "be circular. mcp_token_hash is unique, and the hash is compared, never the token.",
+  },
+  {
+    file: "app/lib/pets/share.ts",
+    table: "pet_share_tokens",
+    contains: "token_hash",
+    count: 1,
+    why:
+      "Same shape as the PAT lookup: a presented share-link token is hashed and the row it " +
+      "matches defines WHICH user's pet the anonymous visitor may touch, so there is no " +
+      "user_id to filter by yet. token_hash is unique; every later statement on the share " +
+      "path filters by the resolved row's user_id.",
   },
   {
     file: "app/lib/urc/device.ts",

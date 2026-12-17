@@ -35,9 +35,10 @@ function declaredTables(): Map<string, string[]> {
 describe("EXPORT_TABLES", () => {
   const declared = declaredTables();
 
-  test("the migrations parse into the 55 known tables", () => {
-    // 46 up to 0065, plus the nine v2_* engine tables in 0066.
-    expect(declared.size).toBe(55);
+  test("the migrations parse into the 58 known tables", () => {
+    // 46 up to 0065, plus the nine v2_* engine tables in 0066, plus joint_logs
+    // (0068) and pet_share_tokens + pet_care_log (0069).
+    expect(declared.size).toBe(58);
   });
 
   test("every declared table is exported or explicitly excluded", () => {

@@ -10,7 +10,7 @@ throwaway tenants, seeds identifiable data in every domain, and then has tenant
 A attack tenant B through every surface the app exposes.
 
 > **It writes to whatever Supabase project you point it at**: two real auth
-> users and rows in ~45 tables. Run it against a local stack or a Supabase
+> users and rows in ~47 tables. Run it against a local stack or a Supabase
 > branch. It refuses to run against production — see **Safety rails**.
 
 ---
@@ -143,8 +143,8 @@ and `Authorization` headers are never printed.
 
 With `MCP_URL` set and the server configured as above:
 
-- **Every one of the 69 registered MCP tools** is called with tenant A's token
-  and tenant B's object ids and names (`tool-matrix.mjs`, 83 calls). Every
+- **Every one of the 76 registered MCP tools** is called with tenant A's token
+  and tenant B's object ids and names (`tool-matrix.mjs`, 91 calls). Every
   response is scanned for any of B's strings that A did not supply in the
   request — per occurrence, so an echoed id is not mistaken for a disclosure
   and a sent superstring does not blind the scanner to the rest.
@@ -159,7 +159,7 @@ With `MCP_URL` set and the server configured as above:
   paired with a **control** on A's own scratch row that must reach the executor,
   because a forged shape that has drifted from the executor's validator fails
   *before* the ownership check and still reads as "refused".
-- **Nothing of B's moved.** A full before/after fingerprint of all 44
+- **Nothing of B's moved.** A full before/after fingerprint of all 47
   user-scoped tables is compared byte-for-byte across the whole attack sweep,
   and a table that cannot be read is reported rather than silently skipped.
 - **Proposals are caller-scoped** in both directions: neither tenant can

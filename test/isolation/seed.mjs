@@ -72,6 +72,11 @@ export const OWNED_TABLES = [
   "ai_conversations",
   "ai_messages",
   "user_settings",
+  // widget logs (0068, 0069). joint_logs and pet_care_log are select-own to a
+  // session; pet_share_tokens is service-role only (RLS on, no policies).
+  "joint_logs",
+  "pet_care_log",
+  "pet_share_tokens",
 ];
 
 async function insert(client, table, row) {
@@ -403,6 +408,35 @@ export async function seedTenant({
     confirmed_auth: "pat",
   });
 
+  // ---------------- widget logs (0068, 0069) ----------------
+  // No client write policy exists on these (the MCP layer and the share page
+  // write them on the service client), so they go in with the admin client.
+  // Every tenant logs one 0.5 g joint: an attacker's sums are then always a
+  // multiple of 0.5, and the victim's 3.33 g decoy below is the signature of a
+  // leak. The care row's label carries the marker, so the leak scanner sees it.
+  ids.jointId = await insert(admin, "joint_logs", {
+    user_id: userId,
+    grams: 0.5,
+    logged_at: new Date(Date.now() - 60_000).toISOString(),
+  });
+  ids.shareLabel = `${marker}-share-label`;
+  ids.shareToken = `tgs_${createHash("sha256").update(`${marker}-share`).digest("base64url")}`;
+  ids.shareTokenId = await insert(admin, "pet_share_tokens", {
+    user_id: userId,
+    pet: "taiga",
+    label: ids.shareLabel,
+    token_hash: sha256Hex(ids.shareToken),
+  });
+  ids.petCareBy = `${marker}-care-by`;
+  ids.petCareId = await insert(admin, "pet_care_log", {
+    user_id: userId,
+    pet: "taiga",
+    kind: "litter",
+    at: new Date(Date.now() - 60_000).toISOString(),
+    by_label: ids.petCareBy,
+    share_token_id: ids.shareTokenId,
+  });
+
   // ---------------- decoys: rows only the VICTIM has ----------------
   //
   // Ten tools used to pass this probe only because a PRECONDITION was missing
@@ -461,6 +495,15 @@ export async function seedTenant({
       type: "project",
       color: "#00ff00",
     });
+    // A joint size only the victim has: remove_joint({grams: 3.33}) from the
+    // attacker must find nothing, and no attacker total can ever include it.
+    ids.decoyJointGrams = 3.33;
+    ids.decoyJointId = await insert(admin, "joint_logs", {
+      user_id: userId,
+      grams: ids.decoyJointGrams,
+      logged_at: new Date(Date.now() - 30_000).toISOString(),
+    });
+
     ids.codeTaskTitle = `${marker}-code-task`;
     ids.codeTaskId = await insert(client, "tasks", {
       user_id: userId,

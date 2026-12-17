@@ -381,6 +381,9 @@ describe("coverage, checked against the source rather than a live server", () =>
       "urc_log",
       "ai_conversations",
       "ai_messages",
+      "joint_logs",
+      "pet_care_log",
+      "pet_share_tokens",
     ]) {
       expect(owned.has(table), `OWNED_TABLES is missing ${table}`).toBe(true);
     }
@@ -670,6 +673,12 @@ const FIELDS = [
   "urcDeviceId",
   "urcJobId",
   "urcFolderKey",
+  // widget logs (0068/0069)
+  "jointId",
+  "decoyJointId",
+  "decoyJointGrams",
+  "shareTokenId",
+  "petCareBy",
   // decoys (victim-only credentials)
   "googleAccessToken",
   "shoppingStore",

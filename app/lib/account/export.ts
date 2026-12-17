@@ -69,6 +69,9 @@ export const EXPORT_TABLES: ExportTable[] = [
   { table: "v2_feed_expectations", order: ["feed"] },
   { table: "v2_feed_runs", order: ["id"] },
   { table: "v2_alerts", order: ["id"] },
+  // Widget logs (0068, 0069). Select-own for the session role.
+  { table: "joint_logs", order: ["id"] },
+  { table: "pet_care_log", order: ["id"] },
 ];
 
 // Left out on purpose, with the reason the export states out loud.
@@ -84,6 +87,8 @@ export const EXCLUDED_TABLES: Record<string, string> = {
     "messages the engine queued and sent; service-role only, and the text of each one is built from the asks and alerts you already have above",
   v2_channels:
     "your telegram link; service-role only, holds a chat id and the one-time pairing hash",
+  pet_share_tokens:
+    "taiga share links; service-role only, holds each link's token hash (listed on /settings instead)",
 };
 
 // Column-name rules, not a hand-kept column list: a new encrypted column lands

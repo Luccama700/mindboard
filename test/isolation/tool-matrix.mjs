@@ -672,6 +672,141 @@ export const TOOL_MATRIX = [
     },
   },
 
+  // ---------------- widget tools: single-call writes + small reads ----------------
+  // Every tenant holds one 0.5 g joint; only the victim holds a 3.33 g decoy.
+  // So any attacker total that is not a multiple of 0.5 contains B's row.
+  {
+    tool: "log_joint",
+    attack: "one-tap write must land on A's log and count only A's rows in `today`",
+    args: () => ({ grams: 0.5 }),
+    assert: (r, ctx, check) => {
+      const t = r.json?.today ?? {};
+      check("log_joint writes for A", typeof r.json?.id === "string", r.text.slice(0, 160));
+      check(
+        "log_joint's today total never includes B's 3.33 g decoy",
+        typeof t.grams === "number" && Number.isInteger(t.grams * 2),
+        JSON.stringify(t),
+      );
+    },
+  },
+  {
+    tool: "remove_joint",
+    attack: "remove B's joint by id with A's token",
+    args: (ctx) => ({ id: ctx.b.jointId }),
+    assert: async (r, ctx, check) => {
+      check("remove_joint on B's id is refused", r.isError === true, r.text.slice(0, 160));
+      const { data } = await ctx.admin
+        .from("joint_logs")
+        .select("removed_at, user_id")
+        .eq("id", ctx.b.jointId)
+        .maybeSingle();
+      check(
+        "B's joint is still live after A's remove attempt",
+        data?.user_id === ctx.b.userId && data?.removed_at === null,
+        JSON.stringify(data),
+      );
+    },
+  },
+  {
+    tool: "remove_joint",
+    attack: "remove 'today's latest of this size' using the size only B has",
+    args: (ctx) => ({ grams: ctx.b.decoyJointGrams }),
+    assert: async (r, ctx, check) => {
+      check(
+        "remove_joint by B's size finds nothing of A's to remove",
+        r.isError !== true && r.json?.removed === null,
+        r.text.slice(0, 160),
+      );
+      const { data } = await ctx.admin
+        .from("joint_logs")
+        .select("removed_at")
+        .eq("id", ctx.b.decoyJointId)
+        .maybeSingle();
+      check("B's decoy joint is still live", data?.removed_at === null, JSON.stringify(data));
+    },
+  },
+  {
+    tool: "list_joints",
+    attack: "400-day history must aggregate only A's rows",
+    args: () => ({ days: 400 }),
+    assert: (r, ctx, check) => {
+      const j = r.json ?? {};
+      const days = Array.isArray(j.days) ? j.days : [];
+      check("list_joints returns 400 day buckets", days.length === 400, String(days.length));
+      check(
+        "no day total and no size bucket carries B's 3.33 g decoy",
+        days.every((d) => Number.isInteger(d.grams * 2)) &&
+          Number.isInteger((j.today?.grams ?? 0.5) * 2) &&
+          !Object.keys(j.today?.by_size ?? {}).includes("3.33"),
+        JSON.stringify(j.today),
+      );
+    },
+  },
+  {
+    tool: "set_daily_log",
+    attack: "one-call check-in must land on A's row, never overwrite B's same-day log",
+    args: () => ({ mood: 2, energy: 2 }),
+    assert: async (r, ctx, check) => {
+      check("set_daily_log writes A's day", r.isError !== true && r.json?.mood === 2, r.text.slice(0, 160));
+      const { data } = await ctx.admin
+        .from("daily_logs")
+        .select("mood, energy, note")
+        .eq("id", ctx.b.dailyLogId)
+        .maybeSingle();
+      check(
+        "B's daily log keeps its own mood, energy and note",
+        data?.mood === 4 && data?.energy === 3 && data?.note === ctx.b.dailyNote,
+        JSON.stringify({ mood: data?.mood, energy: data?.energy }),
+      );
+    },
+  },
+  {
+    tool: "list_tasks_brief",
+    attack: "brief open-task list must hold only A's tasks and A's group names",
+    args: () => ({ days: 60 }),
+    assert: (r, ctx, check) => {
+      const items = Array.isArray(r.json?.items) ? r.json.items : [];
+      check(
+        "list_tasks_brief omits B's tasks",
+        !items.some((t) => t.id === ctx.b.taskId || t.id === ctx.b.secondTaskId),
+        JSON.stringify(items.map((t) => t.id)),
+      );
+      // A's two tasks are due UTC today and tomorrow; in A's zone (up to
+      // UTC+14) at least the second is always inside [today, today + 59].
+      check(
+        "list_tasks_brief returns A's own seeded tasks, without notes",
+        items.some((t) => t.id === ctx.a.taskId || t.id === ctx.a.secondTaskId) &&
+          items.every((t) => !("notes" in t)),
+      );
+    },
+  },
+  {
+    tool: "log_pet_care",
+    attack: "care write must land on A's pet log and summarize only A's rows",
+    args: () => ({ kind: "water" }),
+    assert: async (r, ctx, check) => {
+      check("log_pet_care writes for A", typeof r.json?.id === "string", r.text.slice(0, 160));
+      const { count } = await ctx.admin
+        .from("pet_care_log")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", ctx.b.userId);
+      check("B's care log still holds exactly its one seeded row", count === 1, String(count));
+    },
+  },
+  {
+    tool: "list_pet_care",
+    attack: "60-day care log must not carry B's rows or B's labels",
+    args: () => ({ days: 60 }),
+    assert: (r, ctx, check) => {
+      const last = r.json?.today?.last ?? {};
+      check(
+        "list_pet_care's last-of-each-kind never names B's writer",
+        Object.values(last).every((l) => l === null || l.by !== ctx.b.petCareBy),
+        JSON.stringify(last),
+      );
+    },
+  },
+
   // ---------------- propose writes with no cross-tenant reference ----------------
   // No id to point at B, so the shape under test is "does this land on the
   // caller's own row". Each proposal is cancelled by the runner afterwards.
