@@ -21,8 +21,9 @@ const KEEP_NOTHING: Readonly<Record<string, string>> = Object.freeze({});
 const DESK_PATH = "/v2/desk";
 
 /**
- * The whole desk, for every pane on it: the day, the quests and the money the
- * page loaded for this request, and what every link on the desk carries back.
+ * The whole desk, for every pane on it: the day, the quests, the money and the
+ * Mind the page loaded for this request, and what every link on the desk
+ * carries back.
  *
  * Read only. Nothing a pane does writes here: the day's presses live in the
  * DayProvider below this one, and the desk's data changes only when the page
@@ -62,6 +63,11 @@ function useDesk(hook: string): DeskValue {
 /** The desk the page loaded. Throws when there is no provider above it. */
 export function useDeskData(): DeskScreenData {
   return useDesk("useDeskData").data;
+}
+
+/** The desk the page loaded, or null outside a provider (a part drawn alone, in a test). */
+export function useDeskDataMaybe(): DeskScreenData | null {
+  return useContext(DeskContext)?.data ?? null;
 }
 
 /** The search parameters every link on the desk carries. Throws when there is no provider. */

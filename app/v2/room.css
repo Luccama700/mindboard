@@ -1,0 +1,38 @@
+/* Room view: the desk read from across a room (the TV).
+ *
+ * The Mind steps its own type up (mind.css). This sheet does the rest: the
+ * other panes, the rail and the heads-up band, one quarter larger.
+ *
+ * ZOOM, AND ONLY ON WHAT HOLDS NO DRAG GEOMETRY. The calendar's numbers are a
+ * set: a chip is never under 22px, an hour never under 28px, and the view deals
+ * the overlap columns on both (view/calendar.ts). Zoom grows them together, and
+ * the pane's own width in its own px shrinks with them, so the calendar drops
+ * to three days where seven would be too narrow to read. The stage, the frames
+ * and the dividers are left alone: the desk works a drag out from their px.
+ *
+ * `data-room` is on the desk from the server's first frame (desk-room.tsx), so
+ * nothing grows after the page is drawn.
+ */
+
+[data-v2-root] .v2-desk[data-room] .v2-pane-body > :not(.v2-mind) {
+  zoom: 1.25;
+}
+
+@media (min-width: 1024px) {
+  /* The room the larger rail and band take, for what is laid out around them. */
+  [data-v2-root] .v2-desk[data-room] {
+    --v2-rail-w: 160px;
+    --v2-guide-h: 50px;
+  }
+
+  /* Its own width and the window's height, in its own larger px. */
+  [data-v2-root] .v2-desk[data-room] .v2-desk-rail {
+    --v2-rail-w: 128px;
+    height: calc(100dvh / 1.25);
+    zoom: 1.25;
+  }
+
+  [data-v2-root] .v2-desk[data-room] .v2-guide-compact :is(.v2-headsup, .v2-hint) {
+    zoom: 1.25;
+  }
+}

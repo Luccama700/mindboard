@@ -127,14 +127,16 @@
 //
 // Pure. No DOM, no storage, no clock.
 
+import { PANES } from "./catalog";
 import { GAP, minSize } from "./geometry";
 import type { PaneSpec, SplitDir, TileNode, Workspace } from "./types";
 
 /**
  * The most splits one tree may have: the pool registers this many of each
- * per-split name. The catalog's fourteen panes, one leaf each, need thirteen.
+ * per-split name. The catalog's panes, one leaf each, need one fewer than there
+ * are panes (fourteen for the fifteen), so the pool grows with the catalog.
  */
-export const MAX_SPLITS = 13;
+export const MAX_SPLITS = PANES.length - 1;
 
 export interface CssBox {
   left: string;

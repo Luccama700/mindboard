@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "layouts": [
+    {
+      "id": "today",
+      "title": "Today",
+      "base": "today"
+    },
+    {
+      "id": "week",
+      "title": "Week",
+      "base": "week"
+    },
+    {
+      "id": "quests",
+      "title": "Quests",
+      "base": "quests"
+    },
+    {
+      "id": "money",
+      "title": "Money",
+      "base": "money"
+    },
+    {
+      "id": "u1",
+      "title": "Study block",
+      "base": "today"
+    },
+    {
+      "id": "u2",
+      "title": "Bills",
+      "base": "money"
+    },
+    {
+      "id": "u3",
+      "title": "Big picture",
+      "base": "today"
+    },
+    {
+      "id": "u4",
+      "title": "Errands",
+      "base": "week"
+    },
+    {
+      "id": "u5",
+      "title": "Side work",
+      "base": "quests"
+    },
+    {
+      "id": "u6",
+      "title": "Morning",
+      "base": "today"
+    },
+    {
+      "id": "u7",
+      "title": "Sunday plan",
+      "base": "week"
+    },
+    {
+      "id": "u8",
+      "title": "Garden",
+      "base": "quests"
+    }
+  ],
+  "hidden": [
+    "week",
+    "u7"
+  ],
+  "current": "today",
+  "slots": {
+    "today": {
+      "wide": {
+        "tree": {
+          "kind": "split",
+          "id": "s1",
+          "dir": "h",
+          "ratio": 0.5,
+          "first": {
+            "kind": "leaf",
+            "id": "l1",
+            "tabs": [
+              "today"
+            ],
+            "active": "today"
+          },
+          "second": {
+            "kind": "split",
+            "id": "s2",
+            "dir": "v",
+            "ratio": 0.6,
+            "first": {
+              "kind": "leaf",
+              "id": "l2",
+              "tabs": [
+                "calendar"
+              ],
+              "active": "calendar"
+            },
+            "second": {
+              "kind": "leaf",
+              "id": "l3",
+              "tabs": [
+                "status",
+                "past-due"
+              ],
+              "active": "status"
+            }
+          }
+        },
+        "maximized": null,
+        "lastSpot": {},
+        "options": {
+          "calendar": {
+            "days": "3"
+          }
+        }
+      }
+    },
+    "u1": {
+      "regular": {
+        "tree": {
+          "kind": "split",
+          "id": "s1",
+          "dir": "h",
+          "ratio": 0.62,
+          "first": {
+            "kind": "leaf",
+            "id": "l1",
+            "tabs": [
+              "today"
+            ],
+            "active": "today"
+          },
+          "second": {
+            "kind": "leaf",
+            "id": "l2",
+            "tabs": [
+              "steps"
+            ],
+            "active": "steps"
+          }
+        },
+        "maximized": null,
+        "lastSpot": {},
+        "options": {}
+      }
+    },
+    "u2": {
+      "wide": {
+        "tree": {
+          "kind": "split",
+          "id": "s1",
+          "dir": "h",
+          "ratio": 0.55,
+          "first": {
+            "kind": "leaf",
+            "id": "l1",
+            "tabs": [
+              "forecast"
+            ],
+            "active": "forecast"
+          },
+          "second": {
+            "kind": "leaf",
+            "id": "l2",
+            "tabs": [
+              "ledger",
+              "accounts"
+            ],
+            "active": "ledger"
+          }
+        },
+        "maximized": null,
+        "lastSpot": {},
+        "options": {
+          "ledger": {
+            "rows": "50"
+          }
+        }
+      }
+    },
+    "u3": {
+      "compact": {
+        "tree": {
+          "kind": "leaf",
+          "id": "l1",
+          "tabs": [
+            "calendar"
+          ],
+          "active": "calendar"
+        },
+        "maximized": null,
+        "lastSpot": {},
+        "options": {}
+      },
+      "wide": {
+        "tree": {
+          "kind": "leaf",
+          "id": "l2",
+          "tabs": [
+            "calendar",
+            "lanes"
+          ],
+          "active": "calendar"
+        },
+        "maximized": null,
+        "lastSpot": {},
+        "options": {}
+      }
+    }
+  }
+}

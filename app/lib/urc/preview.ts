@@ -45,7 +45,9 @@ export const URC_SESSION_URL_PATTERN =
   /^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/;
 
 export const URC_NOT_AVAILABLE = "URC isn't available for this account";
-export const URC_OFFLINE = "Your PC is offline or the URC agent isn't running";
+// URC is retired (audit 2026-12-23, bug B8): the error says where to go instead.
+export const URC_OFFLINE =
+  "Your PC is offline or the URC agent isn't running. URC is retired: start a phone-steerable worker with fleet run instead.";
 
 export function isUuid(value: unknown): value is string {
   return (

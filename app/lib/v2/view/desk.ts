@@ -13,10 +13,12 @@ export const DESK_COPY = {
   noQuests: "No quests in this copy.",
   /** A source that holds no money data. */
   noMoney: "No money data in this copy.",
+  /** Money in room view, on every pane that shows an amount. */
+  moneyHidden: "Money is hidden in room view.",
   /** The past-due pane when nothing is past its date. */
-  nothingPastDue: "Nothing is past its date.",
+  nothingPastDue: "Nothing is past its date. A task lands here when its day goes by.",
   /** The not-today pane when everything the planner wanted fit. */
-  allFitToday: "Everything fit today.",
+  allFitToday: "Everything fit today. What a day has no room for waits here.",
   /** The gallery's one line over the box. `{pane}`, `{w}` and `{h}` are filled. */
   gallery: "{pane}, {w} by {h} px",
   /** The rail, as a landmark. */
@@ -25,7 +27,8 @@ export const DESK_COPY = {
   layouts: "Layouts",
   /** The pane list on the rail. */
   panes: "Panes",
-  /** The pane list's three groups, by the catalog's group. */
+  /** The pane list's groups, by the catalog's group. */
+  groupMind: "Mind",
   groupDay: "Day",
   groupQuests: "Quests",
   groupMoney: "Money",

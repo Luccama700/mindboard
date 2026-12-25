@@ -14,24 +14,34 @@ import {
   type ScreenClass,
   type TileSet,
 } from "@/app/lib/v2/tiles";
+import { mindKeyFor } from "@/app/lib/v2/mind/store";
 import { DESK_COPY, deskLine } from "@/app/lib/v2/view/desk";
 // Type only: the page loads the desk on the server and hands the plain shape
 // down, so no source and no loader reaches the browser through here.
 import type { DeskScreenData } from "@/app/lib/v2/view/desk-data";
+import { ROOM_PARAM, type RoomStart } from "@/app/lib/v2/view/room";
+import { openMindNote, putThoughtDown } from "@/app/actions/mind";
 import { DayProvider } from "../_components/day-provider";
+import { MindServerContext, type MindServer } from "../_components/mind/mind-server";
 import { Announcer, type DeskSaid } from "./announcer";
 import { DeskTabBar, DeskTopBar } from "./desk-bar";
 import { DeskDataProvider } from "./desk-data-provider";
 import { DeskNotes, DeskRail } from "./desk-rail";
+import { DeskRoom } from "./desk-room";
 import { measureWorkspace } from "./divider";
 import { flipChange } from "./flip";
+import type { PhoneSpot } from "./phone/destinations";
+import { PhoneNav } from "./phone/phone-nav";
 import { frameId, titleOf, type TiledClass } from "./pane-frame";
 import { paneMenuItems } from "./pane-menu";
 import { useSavedDesk } from "./persist";
 import { useDockDrag } from "./use-dock-drag";
 import { DESK_PATH, deskHref, deskKeep, layoutAsked, useTiles, type LayoutAction, type TilesAction } from "./use-tiles";
-import type { OnLayout } from "./layout-menu";
+import type { LayoutUndo, OnLayout } from "./layout-menu";
+import { LiveRefresh } from "./live-refresh";
+import { undoLabel, undoneSentence } from "@/app/lib/v2/tiles/undo";
 import type { OnArrange } from "./pane-list";
+import { ZoneKeeper } from "./zone-note";
 import { Workspace, deskStage, type WorkspaceActions } from "./workspace";
 
 /**
@@ -40,6 +50,9 @@ import { Workspace, deskStage, type WorkspaceActions } from "./workspace";
  * once on the stage instead of substituting its text into every frame.
  */
 export const DESK_PROPERTY_RULES = propertyRules(["regular", "wide"]);
+
+/** What the Mind may ask the server for. Handed down, so the board itself imports neither. */
+const MIND_SERVER: MindServer = { openMindNote, putThoughtDown };
 
 /** A layout's title on a desk, or its id when the desk no longer has it. */
 function titleIn(set: TileSet, id: LayoutId): string {
@@ -136,6 +149,41 @@ function engineFocusTarget(next: TileSet, on: ScreenClass): HTMLElement | null {
 }
 
 /**
+ * The address the desk writes for a layout. It keeps an ask for room view that
+ * is in the address now, so a TV opened with `?room=1` is still in room view
+ * when its browser loads the page again.
+ */
+function addressOf(...where: Parameters<typeof deskHref>): string {
+  const asked = new URLSearchParams(window.location.search).get(ROOM_PARAM) === "1";
+  return asked ? `${deskHref(...where)}&${ROOM_PARAM}=1` : deskHref(...where);
+}
+
+interface DeskProps {
+  data: DeskScreenData;
+  /** The set the server drew, its current layout the one the address asked for. */
+  initial: TileSet;
+  /** The request's `date`, when it is the day that was planned; every link carries it. */
+  date: string | null;
+  /** The week on screen, when the request asked for one the calendar used; the layout links carry it. */
+  week?: string | null;
+  /** The layout the server draws for an address with no usable `layout`. */
+  home?: LayoutId;
+  /** Whether the page starts in room view (view/room.ts). */
+  room?: RoomStart;
+  /** The data is an account's own: it is read again while the desk is open (live-refresh.tsx). */
+  live?: boolean;
+}
+
+/**
+ * One desk per account. An open tab reads itself again, and by then somebody
+ * else may have signed in from another one: what the last person pressed, and
+ * every sentence that names their things, belongs to a desk that is gone.
+ */
+export function DeskClient(props: DeskProps) {
+  return <Desk key={props.data.account ?? ""} {...props} />;
+}
+
+/**
  * The desk: one workspace of tiled panes, in whichever of its layouts the
  * address names.
  *
@@ -164,24 +212,8 @@ function engineFocusTarget(next: TileSet, on: ScreenClass): HTMLElement | null {
  * day keeps every press, and another planned day starts the day again. The
  * tiles live above it, so a new day keeps the layout.
  */
-export function DeskClient({
-  data,
-  initial,
-  date,
-  week = null,
-  home,
-}: {
-  data: DeskScreenData;
-  /** The set the server drew, its current layout the one the address asked for. */
-  initial: TileSet;
-  /** The request's `date`, when it is the day that was planned; every link carries it. */
-  date: string | null;
-  /** The week on screen, when the request asked for one the calendar used; the layout links carry it. */
-  week?: string | null;
-  /** The layout the server draws for an address with no usable `layout`. */
-  home?: LayoutId;
-}) {
-  const { set, cls, dispatch } = useTiles(initial);
+function Desk({ data, initial, date, week = null, home, room, live = false }: DeskProps) {
+  const { set, cls, undo, dispatch } = useTiles(initial);
   const layout = set.current;
   const stage = useMemo(() => deskStage(set, layout), [set, layout]);
   const keep = useMemo(() => deskKeep(layout, date), [layout, date]);
@@ -219,6 +251,15 @@ export function DeskClient({
     notice.current = DESK_COPY.savedHereOnly;
     setSaid({ text: DESK_COPY.savedHereOnly });
   }, []);
+  // The Mind's sentences (workspace.tsx): said like the desk's own, and a
+  // clear (room view, which may hide the card the last one named) drops it.
+  const mindSaid = useCallback(
+    (text: string | null) => {
+      if (text === null) setSaid(null);
+      else say(text);
+    },
+    [say],
+  );
   useSavedDesk(set, dispatch, tooBig, (sentence) => { notice.current = sentence; setSaid({ text: sentence }); });
 
   /**
@@ -243,7 +284,7 @@ export function DeskClient({
       glide(() => flushSync(() => dispatch(action)));
       const after = latest.current;
       if (after.current !== before.current) {
-        const href = deskHref(after.current, date, week);
+        const href = addressOf(after.current, date, week);
         if (action.type === "addLayout") window.history.pushState(null, "", href);
         else window.history.replaceState(null, "", href);
       }
@@ -344,6 +385,23 @@ export function DeskClient({
     [cls, commit, say],
   );
 
+  /**
+   * Undo, from the rail or the phone's sheet: the newest step of the layout and
+   * class on screen put back, the focus kept on the button while there is more
+   * to undo, and one sentence saying what was taken back.
+   */
+  const onUndo = useCallback(
+    (pressed: HTMLElement) => {
+      if (undo === null || cls === null) return;
+      if (commit({ type: "undo", cls, layout }, pressed, cls) !== null) say(undoneSentence(undo));
+    },
+    [undo, cls, layout, commit, say],
+  );
+  const undoControl = useMemo<LayoutUndo | null>(
+    () => (undo === null ? null : { label: undoLabel(undo), onUndo }),
+    [undo, onUndo],
+  );
+
   /** The phone's list of panes: one engine call on the phone's arrangement, the focus, one sentence. */
   const onArrange = useCallback<OnArrange>(
     (action, pressed, fallback) => {
@@ -360,7 +418,7 @@ export function DeskClient({
       // A layout already on screen, hidden, or not on the desk: nothing to push.
       if (setCurrent(set, id) === set) return;
       glide(() => flushSync(() => dispatch({ type: "layout", id })));
-      window.history.pushState(null, "", deskHref(id, date, week));
+      window.history.pushState(null, "", addressOf(id, date, week));
     },
     [set, date, week, dispatch, glide],
   );
@@ -368,6 +426,15 @@ export function DeskClient({
   const showTab = useCallback(
     (pane: PaneId) => glide(() => flushSync(() => dispatch({ type: "tab", cls: "compact", pane }))),
     [dispatch, glide],
+  );
+
+  /** The phone's bottom bar and its next card: a view, then the pane asked for in front of it. */
+  const onSpot = useCallback(
+    (spot: PhoneSpot) => {
+      openLayout(spot.layout);
+      if (spot.pane !== null) showTab(spot.pane);
+    },
+    [openLayout, showTab],
   );
 
   // Back and Forward. An address without a usable layout is the one the server
@@ -385,12 +452,20 @@ export function DeskClient({
   return (
     <>
       <style>{DESK_PROPERTY_RULES}</style>
+      {live && <LiveRefresh readAt={data.today.input.now} />}
+      {live && <ZoneKeeper zone={data.today.input.rules.timeZone} at={data.today.input.now} />}
       <DeskDataProvider data={data} keep={keep}>
-        <DayProvider key={data.today.input.date} data={data.today}>
-          <div className="v2-desk" data-layout={layout}>
+        <DayProvider key={`${data.today.input.date} ${data.today.input.rules.timeZone}`} data={data.today}>
+          <DeskRoom layout={layout} start={room}>
             {/* The page's one h1, read and not seen: each frame's h2 sits under it. */}
-            <h1 className="v2-hidden">{deskLine(DESK_COPY.deskTitle, { layout: titleIn(set, layout) })}</h1>
-            <DeskTopBar set={set} cls={cls} date={date} week={week} onOpen={openLayout} onLayout={onLayout} />
+            <h1
+              className="v2-hidden"
+              // Where this desk's own board is kept: the colours panel lists its places (look-places.ts).
+              data-mind-key={data.mind === null ? undefined : mindKeyFor(data.mind)}
+            >
+              {deskLine(DESK_COPY.deskTitle, { layout: titleIn(set, layout) })}
+            </h1>
+            <DeskTopBar set={set} cls={cls} date={date} week={week} onOpen={openLayout} onLayout={onLayout} undo={undoControl} />
             <DeskRail
               set={set}
               stage={stage}
@@ -400,17 +475,21 @@ export function DeskClient({
               onOpen={openLayout}
               onPane={onPane}
               onLayout={onLayout}
+              undo={undoControl}
             />
             <DeskNotes where="compact" />
-            <Workspace set={set} stage={stage} cls={cls} stageRef={stageRef} actions={actions} />
+            <MindServerContext.Provider value={MIND_SERVER}>
+              <Workspace set={set} stage={stage} cls={cls} stageRef={stageRef} actions={actions} onMindSaid={mindSaid} onSpot={onSpot} />
+            </MindServerContext.Provider>
             <DeskTabBar
               tabs={stage.compact.tabs}
               active={stage.compact.active}
               onTab={showTab}
               onArrange={onArrange}
             />
+            <PhoneNav set={set} front={stage.compact.active} date={date} week={week} onSpot={onSpot} />
             <Announcer desk={said} />
-          </div>
+          </DeskRoom>
         </DayProvider>
       </DeskDataProvider>
     </>

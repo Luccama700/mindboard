@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, type CSSProperties } from "react";
+import { useCallback, useId, useMemo, useState, type CSSProperties } from "react";
 
 import {
   CALENDAR_COPY,
   buildCalendarView,
+  dealtHourPx,
   type PlannedBlock,
 } from "@/app/lib/v2/view/calendar";
 import type { DateKey } from "@/app/lib/v2/types";
 import type { CalendarScreenData } from "@/app/lib/v2/view/screen-data";
+import { useNow } from "../../_desk/use-now";
 import { useAppearance } from "../appearance-root";
 import { CalendarAgenda } from "./calendar-agenda";
 import { calendarIdentity } from "./calendar-chip";
@@ -28,7 +30,21 @@ import { CalendarGrid } from "./calendar-grid";
  * 480px of its own width it is an agenda, from 480px a grid of the near days,
  * from 760px all seven. Both layouts are rendered and the stylesheet shows one;
  * the other is display: none, so it is out of the tab order and out of the
- * accessibility tree. No script measures anything.
+ * accessibility tree. No script picks the layout.
+ *
+ * ONE NUMBER IS MEASURED: the height of a drawn hour, which the grid reports
+ * and the view deals the chips' overlap columns on. Dealt on the thinnest hour
+ * the stylesheet allows instead, back to back half hour meetings that touch
+ * nothing on a tall pane were split into two half width columns. Until there is
+ * a measurement (the server's HTML, the first render) the deal is on that
+ * thinnest hour, which can be cautious but never draws one chip over another.
+ *
+ * THE NOW LINE ROLLS. `useNow` moves it on every minute and when the page is
+ * shown again, so a calendar left open on the TV keeps time without a reload.
+ * The sample's clock is fixed unless the URL says `?now=live`; a source that
+ * read the real clock says so on its data (`data.liveClock`, set by every local
+ * folder loader) and always runs, as does a pane given the `liveClock` prop. Only the line and its label move:
+ * the view is rebuilt with the moved instant, and nothing else in it reads it.
  *
  * THE ONLY CONTROLS ARE THE WEEK LINKS, and each is there only when the view has
  * that week. They are `next/link`, which renders a plain anchor that works with
@@ -48,6 +64,7 @@ export function CalendarPane({
   basePath,
   keep,
   headingLevel = 2,
+  liveClock = false,
 }: {
   data: CalendarScreenData;
   /** Today's planned blocks, from the plan the screen is showing right now. */
@@ -58,9 +75,25 @@ export function CalendarPane({
   keep?: Readonly<Record<string, string>>;
   /** The title's level: 2 on Today and Week, 3 inside a frame of the desk, whose title is the h2. */
   headingLevel?: 2 | 3;
+  /**
+   * The source reads the real clock, so the now line runs from it. Off for the
+   * sample, whose clock is fixed unless the URL carries `?now=live`.
+   */
+  liveClock?: boolean;
 }) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
-  const view = useMemo(() => buildCalendarView(data, planned), [data, planned]);
+  const now = useNow(data.now, { live: liveClock || data.liveClock === true });
+  // Kept as the whole px the view deals on, so a resize that does not change
+  // the deal does not rebuild the view.
+  const [hourPx, setHourPx] = useState<number | null>(null);
+  const onHourPx = useCallback((px: number) => {
+    const dealt = dealtHourPx(px);
+    setHourPx((previous) => (previous === dealt ? previous : dealt));
+  }, []);
+  const view = useMemo(
+    () => buildCalendarView(now === data.now ? data : { ...data, now }, planned, { hourPx }),
+    [data, now, planned, hourPx],
+  );
   const { tokens } = useAppearance();
   const headingId = useId();
 
@@ -89,7 +122,10 @@ export function CalendarPane({
               heading, so the section is named by both. */}
           <Heading id={headingId} className="v2-cal-title">
             <span className="v2-cal-name">{CALENDAR_COPY.heading}</span>{" "}
-            <span className="v2-cal-week">{view.weekLabel}</span>
+            {/* The days on screen: the stylesheet shows the label of the layout
+                it draws, so three days are never headed with a week. */}
+            <span className="v2-cal-week" data-days="week">{view.weekLabel}</span>
+            <span className="v2-cal-week" data-days="near">{view.nearLabel}</span>
           </Heading>
           {/* About the calendar only: planned blocks may still be drawn. */}
           {view.empty && <p className="v2-cal-nothing">{CALENDAR_COPY.nothing}</p>}
@@ -119,7 +155,7 @@ export function CalendarPane({
       </header>
 
       <CalendarAgenda view={view} />
-      <CalendarGrid view={view} />
+      <CalendarGrid view={view} onHourPx={onHourPx} />
     </section>
   );
 }

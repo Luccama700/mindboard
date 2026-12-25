@@ -1672,6 +1672,9 @@ const mcpHandler = createMcpHandler(
 
     // ---------- URC: remote-control sessions on the owner's own PC ----------
     // Registered only when the deployment has a URC owner (URC_OWNER_USER_ID).
+    // URC is retired (audit 2026-12-23, bug B8): the PC agent is off and
+    // workers start with `fleet run`. The copy says so, so agents stop offering
+    // spawn_urc; unsetting URC_OWNER_USER_ID on the deployment removes all four.
     // The tool list is built without the caller in scope, so these cannot be
     // hidden per user — every handler re-checks the caller (owner + an
     // OAuth/PAT credential; the shared static bearer is refused).
@@ -1679,13 +1682,13 @@ const mcpHandler = createMcpHandler(
       server.registerTool(
         "spawn_urc",
         {
-          title: "Propose: start a Claude Code session on the PC",
+          title: "Retired: start a Claude Code session on the PC",
           description:
-            "Propose starting a Claude Code remote-control session on Lucca's own Windows PC, in one of the folders his PC has registered. Returns a preview (device, folder, the literal command, permission mode) + proposalId; call confirm_action to apply, then get_urc_status for the private link that opens the session. The session starts idle with no prompt; it only does what Lucca types into it from his own claude.ai account. Needs the PC's URC agent to be running.",
+            "Retired. URC is switched off and the PC's URC agent no longer runs, so this almost always fails with an offline error. Do not offer it. To start a Claude Code session the owner can steer from the phone, use fleet run (a native worker with Remote Control on). Kept only for the record: it proposed a remote-control session in a folder the PC had registered, returning a preview and a proposalId for confirm_action.",
           inputSchema: {
             folder: z
               .string()
-              .describe("A folder key the PC reported — see list_urc_sessions."),
+              .describe("A folder key the PC reported (see list_urc_sessions)."),
             name: z
               .string()
               .max(80)
@@ -1707,7 +1710,7 @@ const mcpHandler = createMcpHandler(
         {
           title: "Status of one PC session",
           description:
-            "One URC session's status (queued / claimed / running / stopping / stopped / failed / expired), its folder, when it was created and started, and any error. While it is running this also returns session_url — the private claude.ai link that opens the session on Lucca's PC. Treat that link as private: anyone who opens it drives a live Claude Code session on his machine.",
+            "Retired, like spawn_urc: new sessions start with fleet run. Still reads one old URC session's status (queued / claimed / running / stopping / stopped / failed / expired), its folder, times and any error. While one is running it also returns session_url, the private claude.ai link that opens it. Treat that link as private: anyone who opens it drives a live Claude Code session on the PC.",
           inputSchema: { jobId: z.string().uuid() },
         },
         (args, extra) =>
@@ -1722,7 +1725,7 @@ const mcpHandler = createMcpHandler(
         {
           title: "Recent PC sessions",
           description:
-            "Lucca's URC sessions from the last 24 hours (max 20) plus whether his PC is online and which folder keys it offers. Deliberately carries no session links — ask get_urc_status for the one session you need (least exposure).",
+            "Retired, like spawn_urc: new sessions start with fleet run. Still lists URC sessions from the last 24 hours (max 20) and whether the PC's URC agent is online. Carries no session links on purpose; ask get_urc_status for the one you need.",
           inputSchema: {},
         },
         (_args, extra) =>
@@ -1737,7 +1740,7 @@ const mcpHandler = createMcpHandler(
         {
           title: "Stop a PC session",
           description:
-            "Ask the PC to close one URC session (it ends the terminal window within a few seconds). Applies immediately — no confirm step, because stopping is the safe direction. A session that never started is simply dropped.",
+            "Retired, like spawn_urc: new sessions start with fleet run. Still asks the PC to close one old URC session (it ends the terminal window within a few seconds). Applies immediately with no confirm step, because stopping is the safe direction. A session that never started is simply dropped.",
           inputSchema: { jobId: z.string().uuid() },
         },
         (args, extra) =>

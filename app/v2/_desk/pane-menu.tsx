@@ -58,6 +58,19 @@ export interface PaneMenuItem {
   action: TilesAction;
 }
 
+/**
+ * Something the pane itself offers in its menu (the Mind's Undo). It changes
+ * the pane, not the desk, and says its own sentence.
+ */
+export interface PaneOwnItem {
+  id: string;
+  label: string;
+  group: "own";
+  run(): void;
+}
+
+export type PaneMenuEntry = PaneMenuItem | PaneOwnItem;
+
 const MOVES: ReadonlyArray<{ dir: Direction; zone: Zone; label: string; said: string }> = [
   { dir: "left", zone: "left", label: DESK_COPY.moveLeft, said: DESK_COPY.paneMovedLeft },
   { dir: "right", zone: "right", label: DESK_COPY.moveRight, said: DESK_COPY.paneMovedRight },
@@ -201,12 +214,12 @@ export function PaneMenu({
   title: string;
   target: ScreenClass | null;
   desk: TileSet;
-  itemsFor(cls: ScreenClass): PaneMenuItem[];
+  itemsFor(cls: ScreenClass): PaneMenuEntry[];
   onPick(cls: ScreenClass, item: PaneMenuItem, button: HTMLElement): void;
 }) {
   // What was offered, for which class, on which set. Another class or another
   // set closes it: the items were worked out on the ones it was opened on.
-  const [menu, setMenu] = useState<{ cls: ScreenClass; desk: TileSet; items: PaneMenuItem[] } | null>(null);
+  const [menu, setMenu] = useState<{ cls: ScreenClass; desk: TileSet; items: PaneMenuEntry[] } | null>(null);
   const open = menu !== null && menu.cls === target && menu.desk === desk;
   const wrap = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -306,9 +319,14 @@ export function PaneMenu({
     setMenu(null);
   };
 
-  const pick = (item: PaneMenuItem) => {
+  const pick = (item: PaneMenuEntry) => {
     if (menu === null || button.current === null) return;
     const on = menu.cls;
+    if (item.group === "own") {
+      close(true);
+      item.run();
+      return;
+    }
     close(false);
     onPick(on, item, button.current);
   };

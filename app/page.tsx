@@ -1,4 +1,5 @@
 import { Suspense, cache } from "react";
+import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { DashboardCalendar } from "./_components/dashboard-calendar";
 import { Landing } from "./_components/landing/landing";
@@ -42,6 +43,7 @@ import {
   getRecurringSlots,
 } from "./lib/data/recurring-tasks";
 import { getUserPreferences } from "./lib/data/settings";
+import { FRONT_PAGE, frontPageRedirect } from "./lib/front-page";
 import { ownerUserId } from "./lib/mcp/config";
 import {
   occurrenceBusyEvents,
@@ -535,6 +537,9 @@ export default async function Home({
   } = await supabase.auth.getUser();
 
   if (!user) {
+    // app/lib/front-page.ts is the one switch between the two landings.
+    const moved = frontPageRedirect(FRONT_PAGE);
+    if (moved !== null) redirect(moved);
     return <Landing />;
   }
 

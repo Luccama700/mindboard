@@ -15,11 +15,19 @@ vi.mock("next/headers", () => ({
     }),
 }));
 
+const desk = vi.hoisted(() => ({ open: true }));
+vi.mock("@/app/lib/v2/live-switch", () => ({
+  get LIVE_DESK_OPEN() {
+    return desk.open;
+  },
+}));
+
 import V2RootPage, { dynamic } from "@/app/v2/page";
 
 const NOT_FOUND_DIGEST = "NEXT_HTTP_ERROR_FALLBACK;404";
 
 afterEach(() => {
+  desk.open = true;
   vi.unstubAllEnvs();
   sentHost.value = "127.0.0.1:3111";
 });
@@ -60,8 +68,11 @@ async function target(search?: Record<string, string | string[] | undefined>): P
   return url;
 }
 
+// With the signed in desk closed. Open, /v2 sends everyone on to the desk, which
+// asks who they are: __tests__/v2-access.test.ts.
 describe("/v2 is gated as every v2 page is", () => {
   test("is not found with the flags off, from the synchronous part", () => {
+    desk.open = false;
     off();
     let digest = "nothing was thrown";
     try {
@@ -73,6 +84,7 @@ describe("/v2 is gated as every v2 page is", () => {
   });
 
   test("is not found in production, flag or no flag", () => {
+    desk.open = false;
     sample("production");
     expect(() => V2RootPage()).toThrow();
     let digest = "";

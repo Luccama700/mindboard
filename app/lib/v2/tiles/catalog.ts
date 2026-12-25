@@ -1,6 +1,6 @@
-// What there is to arrange: the fourteen panes and the view options they offer,
-// the four built in layouts, and the tree each of them starts from on each
-// screen class.
+// What there is to arrange: the fifteen panes and the view options they offer,
+// the built in layouts, and the tree each of them starts from on each screen
+// class.
 //
 // WHY THE DEFAULTS ARE DATA AND NOT A LAYOUT ALGORITHM. There is no general
 // answer to "where should these panes go": the right first arrangement depends
@@ -48,6 +48,8 @@ const FORECAST_MIN_WIDTH = 320;
 const FORECAST_MIN_HEIGHT = 280;
 const LEDGER_MIN_WIDTH = 260;
 const LEDGER_MIN_HEIGHT = 180;
+const MIND_MIN_WIDTH = 360;
+const MIND_MIN_HEIGHT = 320;
 
 /** Below this the desk is the phone's: one pane at a time, from the bottom bar. */
 export const TILES_MIN_WIDTH = 1024;
@@ -55,8 +57,24 @@ export const TILES_MIN_WIDTH = 1024;
 /** From here a third column is worth having. */
 export const WIDE_MIN_WIDTH = 1600;
 
-/** The most layouts a desk holds: the four built in and eight of the user's. */
-export const MAX_LAYOUTS = 12;
+/**
+ * The most layouts a desk holds: the built in ones and eight of the user's.
+ *
+ * 13 now that the Mind layout is on: five built in and eight of the user's (the
+ * store's room is MAX_LAYOUTS less the built in count). It was 12 while the
+ * Mind layout was off; raising it in the same change that turned the Mind on
+ * is what keeps a desk with eight layouts of its own from losing one.
+ */
+export const MAX_LAYOUTS = 13;
+
+/**
+ * Whether the Mind layout is on the rail. On since stage 1b: it leads the rail
+ * and a new desk opens on it. Off (stage 1a), the pane stayed in the catalog
+ * and its default trees existed, but a desk carried only the four day layouts
+ * and opened on Today. One constant, so turning it back off is one change (and
+ * MAX_LAYOUTS goes back to 12 with it).
+ */
+export const MIND_LAYOUT_ON: boolean = true;
 
 // ------------------------------------------------------------ the options
 
@@ -135,6 +153,7 @@ function pane(
  * wrote to it would change the engine for everyone.
  */
 export const PANES: readonly PaneSpec[] = deepFreeze([
+  pane("mind", "Mind", "Mind", "mind", MIND_MIN_WIDTH, MIND_MIN_HEIGHT),
   pane("today", "The day", "Day", "day", DAY_MIN_WIDTH, DAY_MIN_HEIGHT),
   pane("status", "Status", "Status", "day", SIDE_MIN_WIDTH, SIDE_MIN_HEIGHT),
   pane("past-due", "Past their date", "Past", "day", SIDE_MIN_WIDTH, SIDE_MIN_HEIGHT),
@@ -165,14 +184,45 @@ function layout(id: BuiltInLayoutId, title: string): LayoutMeta {
   return Object.freeze({ id, title, base: id });
 }
 
-/** The four layouts every desk has, in the rail's first order. Each is its own base. */
-export const BUILT_IN_LAYOUTS: readonly LayoutMeta[] = Object.freeze([
+const MIND_LAYOUT: LayoutMeta = layout("mind", "Mind");
+
+const DAY_LAYOUTS: readonly LayoutMeta[] = [
   layout("today", "Today"),
   layout("week", "Week"),
   layout("quests", "Quests"),
   layout("money", "Money"),
-]);
+];
 
+/**
+ * The layouts every desk has, in the rail's first order. Each is its own base.
+ * The Mind leads them once MIND_LAYOUT_ON is true; until then there are four.
+ */
+export const BUILT_IN_LAYOUTS: readonly LayoutMeta[] = Object.freeze(
+  MIND_LAYOUT_ON ? [MIND_LAYOUT, ...DAY_LAYOUTS] : [...DAY_LAYOUTS],
+);
+
+/**
+ * Every base a layout may start from: each built in layout's id, the Mind's
+ * included whether or not its layout is on the rail. A base only names the
+ * default trees a layout starts from, and the catalog has the Mind's on every
+ * class, so a layout of the user's built on the Mind keeps its base in a build
+ * that does not show the Mind layout.
+ */
+export const LAYOUT_BASES: readonly BuiltInLayoutId[] = Object.freeze(
+  [MIND_LAYOUT, ...DAY_LAYOUTS].map((meta) => meta.base),
+);
+
+/**
+ * The layout a new desk opens on: the Mind once its layout is on, Today before.
+ * A desk that was saved keeps the layout it had open.
+ */
+export const OPENING_LAYOUT: BuiltInLayoutId = MIND_LAYOUT_ON ? "mind" : "today";
+
+/**
+ * Where a base the catalog does not list falls back to. Not the opening layout:
+ * a user's layout with a base nobody knows keeps the trees it always fell back
+ * to, Today's, whichever layout a new desk opens on.
+ */
 const FIRST_LAYOUT: BuiltInLayoutId = "today";
 
 /**
@@ -255,12 +305,17 @@ function firstFront(node: TileNode): PaneId {
 }
 
 /**
- * The twelve trees, the plan's table written out. Wide screens break the side
+ * The fifteen trees, the plan's table written out. Wide screens break the side
  * lists out; regular screens have room for two or three columns, so they ride
  * as tabs; the phone has one stack, in the order its bar shows them.
+ *
+ * The Mind's trees are here whether or not its layout is on the rail, so they
+ * are checked like the others before anyone can open them: the Mind takes 58%
+ * beside the calendar, with the day one tab away, and is alone on the phone.
  */
 const DEFAULT_SHAPES: Record<ScreenClass, Record<BuiltInLayoutId, Shape>> = {
   wide: {
+    mind: beside(0.58, stack("mind"), stack("calendar", "today")),
     today: beside(
       0.5,
       beside(
@@ -291,6 +346,7 @@ const DEFAULT_SHAPES: Record<ScreenClass, Record<BuiltInLayoutId, Shape>> = {
     ),
   },
   regular: {
+    mind: beside(0.58, stack("mind"), stack("calendar", "today")),
     today: beside(0.5, stack("today", "status", "past-due", "not-today"), stack("calendar")),
     week: beside(0.3, stack("not-today", "past-due", "today", "status"), stack("calendar")),
     quests: beside(
@@ -305,6 +361,7 @@ const DEFAULT_SHAPES: Record<ScreenClass, Record<BuiltInLayoutId, Shape>> = {
     ),
   },
   compact: {
+    mind: stack("mind"),
     today: stack("today", "status", "past-due", "not-today", "calendar"),
     week: stack("calendar", "not-today", "past-due"),
     quests: stack("lanes", "steps", "side-quests", "past-due", "done"),
@@ -313,6 +370,12 @@ const DEFAULT_SHAPES: Record<ScreenClass, Record<BuiltInLayoutId, Shape>> = {
 };
 
 const SCREEN_CLASSES: readonly ScreenClass[] = ["compact", "regular", "wide"];
+
+/**
+ * Every base a default is built for: the Mind included even while its layout
+ * is off the rail, so a default exists for every value of BuiltInLayoutId.
+ */
+const ALL_BASES: readonly BuiltInLayoutId[] = [MIND_LAYOUT.base, ...DAY_LAYOUTS.map((meta) => meta.base)];
 
 function deepFreeze<T>(value: T): T {
   if (value === null || typeof value !== "object" || Object.isFrozen(value)) return value;
@@ -324,9 +387,9 @@ function buildDefaults(): Record<ScreenClass, Record<BuiltInLayoutId, Arrangemen
   const out = {} as Record<ScreenClass, Record<BuiltInLayoutId, Arrangement>>;
   for (const cls of SCREEN_CLASSES) {
     const byLayout = {} as Record<BuiltInLayoutId, Arrangement>;
-    for (const meta of BUILT_IN_LAYOUTS) {
-      const tree = build(DEFAULT_SHAPES[cls][meta.base], { value: 1 });
-      byLayout[meta.base] = deepFreeze({
+    for (const base of ALL_BASES) {
+      const tree = build(DEFAULT_SHAPES[cls][base], { value: 1 });
+      byLayout[base] = deepFreeze({
         tree,
         maximized: null,
         focus: firstFront(tree),

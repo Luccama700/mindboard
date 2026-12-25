@@ -12,7 +12,7 @@ import {
 } from "@/app/lib/v2/view/money";
 import { useDeskData } from "../../_desk/desk-data-provider";
 import type { PaneBodyProps } from "../../_desk/pane-body";
-import { LastKnown, MoneyAgeLine, NoMoney, staleMark } from "./money-age";
+import { LastKnown, MoneyAgeLine, NoMoney, staleMark, useForecastTrouble } from "./money-age";
 
 /**
  * A balance as the grid prints it: the same characters, with a place to break
@@ -146,12 +146,14 @@ function ListDay({ cell, lowestKey }: { cell: MoneyCell; lowestKey: DateKey | nu
  */
 export function ForecastPane({ options }: PaneBodyProps) {
   const { money } = useDeskData();
+  const trouble = useForecastTrouble();
   const span = forecastSpan(options.span);
   const view = useMemo(
     () => (money === null ? null : buildForecastView(money, span)),
     [money, span],
   );
   if (view === null) return <NoMoney />;
+  if (trouble !== null) return <p className="v2-pane-note">{trouble}</p>;
 
   const lowestKey = view.lowest?.dateKey ?? null;
 

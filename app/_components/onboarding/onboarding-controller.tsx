@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { completeTour } from "@/app/actions/onboarding";
+import { NewDeskLink } from "@/app/_components/new-desk-link";
+import { LIVE_DESK_OPEN } from "@/app/lib/v2/live-switch";
 import { IntroCarousel } from "./intro-carousel";
 import { TourOverlay } from "./tour-overlay";
 import {
@@ -71,6 +73,10 @@ function markNewsSeen() {
 // Owns: the first-run intro carousel, per-route tour auto-start, completion
 // persistence (server + a localStorage render-guard mirror), and the ? replay
 // button. Navigating away mid-tour cancels without completing; skip completes.
+// Main screens with no tour, so with no row at the top. The desk links to them,
+// and an installed phone app has no Back button: they get the way back alone.
+const DESK_LINKED = ["/approvals", "/settings", "/mindspace"];
+
 export function OnboardingController({
   initialCompleted,
 }: {
@@ -158,13 +164,25 @@ export function OnboardingController({
 
   const routeKey = routeTourKey(pathname);
   const showHelp = !introOpen && !active && routeKey !== null;
+  const onlyWayBack =
+    LIVE_DESK_OPEN &&
+    routeKey === null &&
+    DESK_LINKED.some((page) => pathname === page || pathname.startsWith(`${page}/`));
 
   return (
     <>
       {/* Marker for globals.css's `body:has([data-chrome-top])`: the body
           reserves the row's band whenever this screen has the row at all, so
           starting a tour (which hides the row) doesn't shift the page. */}
-      {routeKey !== null && <span data-chrome-top hidden />}
+      {(routeKey !== null || onlyWayBack) && <span data-chrome-top hidden />}
+
+      {onlyWayBack && !introOpen && (
+        <div className="fixed top-0 right-2 z-30 pt-[env(safe-area-inset-top,0px)] lg:right-1">
+          <div className="flex h-[var(--chrome-top)] items-center">
+            <NewDeskLink />
+          </div>
+        </div>
+      )}
 
       {showHelp && (
         <div className="fixed top-0 right-2 z-30 pt-[env(safe-area-inset-top,0px)] lg:right-1">
@@ -194,6 +212,7 @@ export function OnboardingController({
             </div>
           )}
           <div className="flex h-[var(--chrome-top)] items-center">
+            <NewDeskLink />
             {/* Mobile-only: desktop already shows the week pane beside the
                 stream, so the shortcut would be a dead-end there. */}
             <Link

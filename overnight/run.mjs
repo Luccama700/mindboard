@@ -61,7 +61,12 @@ import {
   planPrompt,
   previewUrl,
   quoteArg,
+  reportSnippet,
   staleLogFiles,
+  unansweredCount,
+  nightReportLines,
+  crashProblem,
+  shouldWriteNightReport,
   triagePrompt,
 } from "./lib.mjs";
 
@@ -276,6 +281,8 @@ function runClaude({ prompt, cwd, permissionMode, allowedTools, disallowedTools,
 // ---------- MCP ----------
 
 let client = null;
+// Set once the MCP session is up: the crash report (bug B4) needs it.
+let connected = false;
 
 async function connect() {
   const transport = new StreamableHTTPClientTransport(new URL(`${CONFIG.url}/api/mcp/mcp`), {
@@ -283,6 +290,7 @@ async function connect() {
   });
   client = new Client({ name: "mindboard-overnight", version: "1.0.0" });
   await client.connect(transport);
+  connected = true;
 }
 
 async function tool(name, args = {}) {
@@ -498,10 +506,11 @@ function saveState(state) {
 
 // ---------- phases ----------
 
-async function planPhase(tasks) {
+// Every phase pushes into the list it is given, one task at a time, so a run
+// that crashes halfway still reports the tasks it finished (bug B4).
+async function planPhase(tasks, outcomes) {
   const queue = pickPlanTasks(tasks, CONFIG.maxPlans);
   log(`plan phase: ${queue.length} task(s) to plan`);
-  const outcomes = [];
 
   for (const task of queue) {
     // One bad task (timeout, missing binary, MCP hiccup) must not end the
@@ -534,13 +543,11 @@ async function planPhase(tasks) {
       outcomes.push({ task, ok: false });
     }
   }
-  return outcomes;
 }
 
-async function buildPhase(tasks) {
+async function buildPhase(tasks, outcomes) {
   const queue = pickBuildTasks(tasks, CONFIG.maxBuilds);
   log(`build phase: ${queue.length} approved task(s)`);
-  const outcomes = [];
 
   for (const task of queue) {
     const branch = branchNameFor(task.title, task.id);
@@ -688,7 +695,6 @@ async function buildPhase(tasks) {
       // Worktree is kept on failure for morning inspection.
     }
   }
-  return outcomes;
 }
 
 // ---------- Track B: life tasks (docs/overnight-agent-plan.md) ----------
@@ -697,10 +703,10 @@ async function buildPhase(tasks) {
 // their proposed approach written into the notes as an approval request
 // (ai_state 'planned' — the same badge/button as code tasks); infeasible ones
 // are marked declined on the task with the reason in the notes.
-async function triagePhase(allTasks, codeGroupId, state) {
+async function triagePhase(allTasks, codeGroupId, state, outcomes, problems) {
   const queue = pickLifeTasks(allTasks, codeGroupId, state.infeasible);
   log(`life triage: ${queue.length} new task(s) to assess`);
-  if (queue.length === 0) return [];
+  if (queue.length === 0) return;
 
   const manifest = readFileSync(join(HERE, "capabilities.md"), "utf8");
   const result = runClaude({
@@ -717,15 +723,23 @@ async function triagePhase(allTasks, codeGroupId, state) {
   });
   if (!result.ok) {
     log(`  triage FAILED: ${clip(result.text, 300)}`);
-    return [];
+    problems.push(`triage FAILED: ${reportSnippet(result.text, 200) || "no output"}`);
+    return;
   }
   const verdicts = DRY ? [] : parseTriage(result.text, queue.map((t) => t.id));
   if (!DRY && !verdicts) {
     log(`  triage returned unparseable output: ${clip(result.text, 300)}`);
-    return [];
+    problems.push(`triage FAILED: unparseable output for ${queue.length} task(s)`);
+    return;
+  }
+  // Tasks the model skipped are retried next run, but the report has to say so:
+  // an answer with no usable verdict used to read as "nothing to do".
+  const skipped = unansweredCount(queue, verdicts);
+  if (!DRY && skipped > 0) {
+    log(`  triage gave no verdict for ${skipped} of ${queue.length} task(s)`);
+    problems.push(`triage gave no verdict for ${skipped} of ${queue.length} task(s)`);
   }
 
-  const outcomes = [];
   for (const verdict of verdicts ?? []) {
     const task = queue.find((t) => t.id === verdict.id);
     try {
@@ -755,20 +769,20 @@ async function triagePhase(allTasks, codeGroupId, state) {
       outcomes.push({ task, ok: true, approach: verdict.approach });
     } catch (error) {
       log(`  triage write ERROR for "${task.title}": ${clip(String(error), 200)}`);
-      outcomes.push({ task, ok: false });
+      // Keep what was attempted, so the report names the write that failed
+      // (a failed decline used to read "approach FAILED").
+      outcomes.push({ task, ok: false, declined: !verdict.feasible, writeFailed: true });
     }
   }
   saveState(state);
-  return outcomes;
 }
 
 // Execute approved life tasks: web research only — no shell, no file edits,
 // nothing submitted anywhere. Deliverable goes to the task notes (summary)
 // and the brain vault (full text).
-async function execPhase(allTasks, codeGroupId) {
+async function execPhase(allTasks, codeGroupId, outcomes) {
   const queue = pickExecTasks(allTasks, codeGroupId, CONFIG.maxLife);
   log(`life exec: ${queue.length} approved task(s)`);
-  const outcomes = [];
 
   for (const task of queue) {
     try {
@@ -842,7 +856,6 @@ async function execPhase(allTasks, codeGroupId) {
       outcomes.push({ task, ok: false });
     }
   }
-  return outcomes;
 }
 
 // ---------- Track C: dispatched tasks ("do this now") ----------
@@ -1074,25 +1087,20 @@ async function dispatchDirect(taskId) {
   await dispatchPhase(claim.dispatch);
 }
 
-async function nightReport(planned, built, lifeProposed = [], lifeDone = []) {
-  if (
-    planned.length === 0 &&
-    built.length === 0 &&
-    lifeProposed.length === 0 &&
-    lifeDone.length === 0
-  ) {
-    return;
-  }
-  const lines = [
-    ...planned.map((o) => `- plan ${o.ok ? "ready" : "FAILED"}: ${o.task.title}`),
-    ...built.map((o) => `- build ${o.ok ? `pushed (${o.branch})` : "FAILED"}: ${o.task.title}`),
-    ...lifeProposed.map((o) =>
-      o.declined
-        ? `- declined: ${o.task.title} — ${clip(o.reason || "no reason given", 80)}`
-        : `- approach ${o.ok ? "proposed" : "FAILED"}: ${o.task.title}`,
-    ),
-    ...lifeDone.map((o) => `- life task ${o.ok ? "done" : "FAILED"}: ${o.task.title}`),
-  ];
+// What this run has to report so far. Module-level, filled phase by phase, so
+// a run that crashes can still report what it got done (bug B4).
+const night = { planned: [], built: [], lifeProposed: [], lifeDone: [], problems: [] };
+// True once this run counts as a night: a full or narrowed sweep, or a poll
+// the app asked for. Idle polls and --task dispatches never write a report.
+let isNight = false;
+let reported = false;
+
+// Writes even on a failed night (bug B4): a missing report used to be the
+// only sign that triage had died. main() skips only an empty run that is not
+// the scheduled nightly one (shouldWriteNightReport).
+async function nightReport(night) {
+  reported = true;
+  const lines = nightReportLines(night);
   try {
     if (!DRY) {
       await tool("capture_to_brain", {
@@ -1149,6 +1157,9 @@ async function main() {
     await dispatchDirect(directTaskId);
     return;
   }
+  // A scheduled or manual sweep is a night from here on: if it crashes, the
+  // report still goes out. A poll becomes one only once the app asked for it.
+  if (!isPoll) isNight = true;
   // The queue drains on every poll and every full run (a dry run claims
   // nothing, a narrowed one opts out) — the "run agent now" stamp below gates
   // the nightly sweep, not this.
@@ -1163,6 +1174,7 @@ async function main() {
     if (DRY) return;
     const claim = await tool("claim_agent_run");
     if (!claim.requested) return;
+    isNight = true;
     log("on-demand run requested from the app");
   }
 
@@ -1178,29 +1190,31 @@ async function main() {
   // Always fetched: Track A's feed, and the code group id Track B excludes.
   const feed = await tool("list_code_tasks");
 
-  let planned = [];
-  let built = [];
   if (doCode) {
     if (!feed.group) {
       log("no active 'mindboard' group — skipping the code track");
     } else {
       log(`${feed.tasks.length} open task(s) in ${feed.group.name}`);
-      if (doProposals) planned = await planPhase(feed.tasks);
-      if (doExecution) built = await buildPhase(feed.tasks);
+      if (doProposals) await planPhase(feed.tasks, night.planned);
+      if (doExecution) await buildPhase(feed.tasks, night.built);
     }
   }
 
-  let lifeProposed = [];
-  let lifeDone = [];
   if (doLife) {
     const allTasks = await openTasksFeed();
     const codeGroupId = feed.group?.id ?? null;
     const state = loadState();
-    if (doProposals) lifeProposed = await triagePhase(allTasks, codeGroupId, state);
-    if (doExecution) lifeDone = await execPhase(allTasks, codeGroupId);
+    if (doProposals) {
+      await triagePhase(allTasks, codeGroupId, state, night.lifeProposed, night.problems);
+    }
+    if (doExecution) await execPhase(allTasks, codeGroupId, night.lifeDone);
   }
 
-  await nightReport(planned, built, lifeProposed, lifeDone);
+  if (shouldWriteNightReport(night, { poll: isPoll, argv: process.argv.slice(2) })) {
+    await nightReport(night);
+  } else {
+    log("nothing to do on a narrowed or on-demand run; no night report");
+  }
 
   // Mindspace: send local Claude Code session summaries to the app (M3,
   // docs/mindspace-plan.md). Non-fatal — a failed sync just retries with the
@@ -1223,8 +1237,20 @@ main()
     // Usage errors set exitCode 2 before returning; everything else is 0.
     process.exit(process.exitCode ?? 0);
   })
-  .catch((error) => {
+  .catch(async (error) => {
     log(`FATAL: ${error instanceof Error ? (error.stack ?? error.message) : error}`);
-    releaseLock();
-    process.exit(1);
+    // A crashed night still reports (bug B4), with whatever it finished
+    // first. Best effort: a failed report never blocks the lock release or
+    // the exit, and with no MCP session there is nothing to write to.
+    try {
+      if (isNight && connected && !reported) {
+        night.problems.push(crashProblem(error));
+        await nightReport(night);
+      }
+    } catch (reportError) {
+      log(`crash report failed (non-fatal): ${reportError?.message ?? reportError}`);
+    } finally {
+      releaseLock();
+      process.exit(1);
+    }
   });

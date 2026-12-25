@@ -1,7 +1,7 @@
 // The tile engine: a tiled workspace as pure values.
 //
 // Panes always fill the workspace, dividers resize, panes dock against each
-// other or stack as tabs. A desk holds four built in layouts and up to eight of
+// other or stack as tabs. A desk holds the built in layouts and up to eight of
 // the user's, each with one arrangement per screen class, the phone's always a
 // single stack. Nothing here renders, stores or measures anything: a screen
 // calls these functions, draws the rectangles they return, and hands whatever
@@ -10,8 +10,8 @@
 //   types.ts     the shapes
 //   tree.ts      every operation on an arrangement, each one pure and immutable
 //   geometry.ts  tree to rectangles, and pointer to drop zone
-//   catalog.ts   the fourteen panes and their options, the four layouts, the
-//                twelve default trees
+//   catalog.ts   the fifteen panes and their options, the built in layouts,
+//                the fifteen default trees
 //   store.ts     the desk that is saved, and the parser that cannot return a
 //                broken one
 //

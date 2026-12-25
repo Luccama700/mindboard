@@ -9,6 +9,7 @@ import {
   readGoogleToken,
 } from "@/utils/google/tokens";
 import { safeNextPath } from "./next-path";
+import { wayBackOf } from "./way-back";
 
 // Where the google_tokens row is read and written. The service client when one
 // is configured: migration 0058 revokes the anon/authenticated SELECT on the
@@ -44,7 +45,10 @@ async function storedRefreshToken(
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = safeNextPath(searchParams.get("next"), origin);
+  const next = safeNextPath(
+    searchParams.get("next") ?? wayBackOf(request.headers.get("cookie")),
+    origin,
+  );
 
   if (code) {
     const supabase = await createClient();
@@ -100,5 +104,7 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=auth`);
+  // A failed try keeps the way back too, so the next one still lands there.
+  const back = next === "/" ? "" : `&next=${encodeURIComponent(next)}`;
+  return NextResponse.redirect(`${origin}/login?error=auth${back}`);
 }

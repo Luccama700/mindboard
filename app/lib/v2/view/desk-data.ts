@@ -7,8 +7,10 @@
 // hours come from that input too. Two numbers for one fact on one screen is the
 // defect this file exists to make impossible.
 
+import type { MindScreenData } from "../mind/types";
 import type { DateKey, Instant, LaneKey, PlanInput } from "../types";
-import type { ScreenLane, TaskTag, TodayScreenData } from "./screen-data";
+import type { RoutinesScreenData } from "./routines";
+import type { PlacedTask, ScreenLane, TaskTag, TodayScreenData } from "./screen-data";
 
 // ---------------------------------------------------------------------- quests
 
@@ -31,6 +33,8 @@ export interface QuestsScreenData {
    * it, which is what makes a lane's count here equal the one on Today.
    */
   input: PlanInput;
+  /** Today's own `placed`: open tasks with an hour of their own, counted and listed like the rest. */
+  placed?: readonly PlacedTask[];
   /** The user's lanes, all of them, in their order: also the ones nothing feeds. */
   lanes: ScreenLane[];
   /** Candidate id to its group's name and colour. */
@@ -70,9 +74,9 @@ export interface MoneyAccount {
 /** One day of the source's own forecast. */
 export interface MoneyDay {
   date: DateKey;
-  /** Firm money in: pay with a date. */
+  /** Firm money in: pay with a date. Never what the ledger already holds. */
   inflow: number;
-  /** Firm money out: bills with a date. */
+  /** Firm money out: bills with a date. Never what the ledger already holds. */
   outflow: number;
   /** The estimate of everyday spending for the day. A guess, and shown as one. */
   everyday: number;
@@ -135,15 +139,53 @@ export interface MoneyScreenData {
 
 // ------------------------------------------------------------------------ desk
 
+/**
+ * The parts of a live desk that could not be read, each with its one sentence.
+ * A pane whose part is in here shows the sentence instead of "nothing": an
+ * empty list must never be what a refused read looks like. Fixed sentences,
+ * never a value.
+ */
+export type DeskTrouble = Partial<Record<"tasks" | "calendar" | "done" | "money" | "forecast" | "mind", string>>;
+
 export interface DeskScreenData {
+  /**
+   * An opaque name for the account the desk was read for. An open page that is
+   * handed another one starts again (desk-client.tsx). Absent for a source with
+   * no accounts.
+   */
+  account?: string;
   today: TodayScreenData;
+  /**
+   * The time zone the account keeps, when the source has one: the old app's and
+   * the agents'. The desk itself is on `today.input.rules.timeZone`, which
+   * follows the device (view/zone.ts), and says so when the two clocks differ.
+   */
+  accountZone?: string | null;
   /** Null when the source cannot speak about quests at all. */
   quests: QuestsScreenData | null;
   /** Null when the source holds no money data. The panes then say so. */
   money: MoneyScreenData | null;
   /**
+   * What the Mind's cards point at. Null when the source cannot read the vault
+   * at all (a local snapshot), and the Mind pane then says it needs the live
+   * source.
+   */
+  mind: MindScreenData | null;
+  /**
+   * The old app's routines on the planned day. Null when they could not be read,
+   * absent when the source has none to speak of (a local snapshot).
+   */
+  routines?: RoutinesScreenData | null;
+  /**
+   * How many writes wait for a tap on the old Approvals page. Null when that
+   * could not be read, absent when the source has no such page.
+   */
+  approvals?: number | null;
+  /**
    * One plain sentence per part the source could not read (a literal file name
    * and a fixed phrase, never a path or a value). Empty when everything read.
    */
   notes: string[];
+  /** Only the live source sets it. What it says is in `notes` as well. */
+  trouble?: DeskTrouble;
 }

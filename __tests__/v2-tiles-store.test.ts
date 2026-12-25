@@ -90,7 +90,8 @@ import type {
 } from "@/app/lib/v2/tiles/types";
 
 const CLASSES: ScreenClass[] = ["compact", "regular", "wide"];
-const BASES: BuiltInLayoutId[] = ["today", "week", "quests", "money"];
+// The Mind is last so the seeded runs of the other four keep the seeds they had.
+const BASES: BuiltInLayoutId[] = ["today", "week", "quests", "money", "mind"];
 const ZONES: Zone[] = ["left", "right", "top", "bottom", "centre"];
 const PANE_IDS: PaneId[] = PANES.map((pane) => pane.id);
 const OPTION_PANES = PANES.filter((pane) => pane.options.length > 0);
@@ -270,17 +271,18 @@ function ids(set: TileSet): string[] {
 // ---------------------------------------------------------------- the empty desk
 
 describe("the empty desk", () => {
-  test("holds the four built in layouts, hides nothing, opens on Today and stores nothing", () => {
+  test("holds the five built in layouts, the Mind first, hides nothing, opens on the Mind and stores nothing", () => {
     expect(EMPTY_TILE_SET).toEqual({
       version: 1,
       layouts: [
+        { id: "mind", title: "Mind", base: "mind" },
         { id: "today", title: "Today", base: "today" },
         { id: "week", title: "Week", base: "week" },
         { id: "quests", title: "Quests", base: "quests" },
         { id: "money", title: "Money", base: "money" },
       ],
       hidden: [],
-      current: "today",
+      current: "mind",
       slots: {},
     });
   });
@@ -573,8 +575,8 @@ describe("the phone is one leaf", () => {
 describe("the user's own layouts", () => {
   test("addLayout makes u1 from a layout, with a cleaned title and that layout's base, and makes it current", () => {
     const one = addLayout(EMPTY_TILE_SET, "  Deep   work ", "week", "regular");
-    expect(ids(one)).toEqual(["today", "week", "quests", "money", "u1"]);
-    expect(one.layouts[4]).toEqual({ id: "u1", title: "Deep work", base: "week" });
+    expect(ids(one)).toEqual(["mind", "today", "week", "quests", "money", "u1"]);
+    expect(one.layouts[5]).toEqual({ id: "u1", title: "Deep work", base: "week" });
     expect(one.current).toBe("u1");
     // The arrangement copied was Week's default, which is the new layout's
     // default too, so nothing is stored.
@@ -582,7 +584,7 @@ describe("the user's own layouts", () => {
     for (const cls of CLASSES) {
       expect(arrangementOf(one, "u1", cls)).toBe(defaultArrangement(cls, "week"));
     }
-    expect(one.layouts.slice(0, 4)).toEqual(EMPTY_TILE_SET.layouts);
+    expect(one.layouts.slice(0, 5)).toEqual(EMPTY_TILE_SET.layouts);
   });
 
   test("addLayout copies the arrangement for the class it was asked for, and only that one", () => {
@@ -600,14 +602,14 @@ describe("the user's own layouts", () => {
   test("a layout made from one of the user's takes its base, and n is one more than the largest in use", () => {
     let set = addLayout(EMPTY_TILE_SET, "First", "quests", "wide");
     set = addLayout(set, "Second", "u1", "wide");
-    expect(set.layouts[5]).toEqual({ id: "u2", title: "Second", base: "quests" });
+    expect(set.layouts[6]).toEqual({ id: "u2", title: "Second", base: "quests" });
     set = removeLayout(set, "u1");
     set = addLayout(set, "Third", "today", "wide");
-    expect(ids(set)).toEqual(["today", "week", "quests", "money", "u2", "u3"]);
+    expect(ids(set)).toEqual(["mind", "today", "week", "quests", "money", "u2", "u3"]);
     set = removeLayout(set, "u3");
     set = addLayout(set, "Fourth", "today", "wide");
-    expect(ids(set)).toEqual(["today", "week", "quests", "money", "u2", "u3"]);
-    expect(set.layouts[5].title).toBe("Fourth");
+    expect(ids(set)).toEqual(["mind", "today", "week", "quests", "money", "u2", "u3"]);
+    expect(set.layouts[6].title).toBe("Fourth");
   });
 
   test("addLayout is refused at the most layouts a desk holds, and from a layout it does not have", () => {
@@ -622,13 +624,13 @@ describe("the user's own layouts", () => {
   });
 
   test("addLayout stores only a cleaned title", () => {
-    expect(addLayout(EMPTY_TILE_SET, "\u0000 \t", "today", "wide").layouts[4].title).toBe("Layout");
+    expect(addLayout(EMPTY_TILE_SET, "\u0000 \t", "today", "wide").layouts[5].title).toBe("Layout");
   });
 
   test("renameLayout renames one of the user's layouts, cleaned, and nothing else", () => {
     const set = addLayout(EMPTY_TILE_SET, "Focus", "today", "regular");
     const renamed = renameLayout(set, "u1", "  Late\tnight  ");
-    expect(renamed.layouts[4]).toEqual({ id: "u1", title: "Late night", base: "today" });
+    expect(renamed.layouts[5]).toEqual({ id: "u1", title: "Late night", base: "today" });
     expect(renamed.slots).toBe(set.slots);
     expect(renameLayout(renamed, "u1", "Late night")).toBe(renamed);
     expect(renameLayout(set, "today", "Mine")).toBe(set);
@@ -643,7 +645,7 @@ describe("the user's own layouts", () => {
     set = setHidden(set, "u1", true);
     expect(set.hidden).toEqual(["u1"]);
     const out = removeLayout(set, "u1");
-    expect(ids(out)).toEqual(["today", "week", "quests", "money", "u2"]);
+    expect(ids(out)).toEqual(["mind", "today", "week", "quests", "money", "u2"]);
     expect(out.hidden).toEqual([]);
     expect(own(out.slots, "u1")).toBe(false);
     expect(out.current).toBe("u2");
@@ -661,8 +663,8 @@ describe("the user's own layouts", () => {
   test("removing the first layout on the rail moves current to the next visible one", () => {
     const set = moveLayout(addLayout(EMPTY_TILE_SET, "One", "today", "regular"), "u1", 0);
     expect(ids(set)[0]).toBe("u1");
-    expect(removeLayout(set, "u1").current).toBe("today");
-    expect(removeLayout(setHidden(set, "today", true), "u1").current).toBe("week");
+    expect(removeLayout(set, "u1").current).toBe("mind");
+    expect(removeLayout(setHidden(set, "mind", true), "u1").current).toBe("today");
   });
 
   test("only the user's layouts can be removed, and never the last one visible", () => {
@@ -671,21 +673,21 @@ describe("the user's own layouts", () => {
     expect(removeLayout(EMPTY_TILE_SET, "__proto__")).toBe(EMPTY_TILE_SET);
     let set = addLayout(EMPTY_TILE_SET, "Mine", "today", "regular");
     for (const base of BASES) set = setHidden(set, base, true);
-    expect(set.hidden).toEqual(["today", "week", "quests", "money"]);
+    expect(set.hidden).toEqual(["today", "week", "quests", "money", "mind"]);
     expect(removeLayout(set, "u1")).toBe(set);
   });
 
   test("moveLayout moves a layout along the rail and clamps the place", () => {
-    expect(ids(moveLayout(EMPTY_TILE_SET, "money", 0))).toEqual(["money", "today", "week", "quests"]);
-    expect(ids(moveLayout(EMPTY_TILE_SET, "today", 99))).toEqual(["week", "quests", "money", "today"]);
-    expect(ids(moveLayout(EMPTY_TILE_SET, "quests", -3))).toEqual(["quests", "today", "week", "money"]);
-    expect(ids(moveLayout(EMPTY_TILE_SET, "today", 1.9))).toEqual(["week", "today", "quests", "money"]);
+    expect(ids(moveLayout(EMPTY_TILE_SET, "money", 0))).toEqual(["money", "mind", "today", "week", "quests"]);
+    expect(ids(moveLayout(EMPTY_TILE_SET, "mind", 99))).toEqual(["today", "week", "quests", "money", "mind"]);
+    expect(ids(moveLayout(EMPTY_TILE_SET, "quests", -3))).toEqual(["quests", "mind", "today", "week", "money"]);
+    expect(ids(moveLayout(EMPTY_TILE_SET, "mind", 1.9))).toEqual(["today", "mind", "week", "quests", "money"]);
   });
 
   test("moveLayout returns the same set when nothing moves", () => {
-    expect(moveLayout(EMPTY_TILE_SET, "today", 0)).toBe(EMPTY_TILE_SET);
-    expect(moveLayout(EMPTY_TILE_SET, "today", -1)).toBe(EMPTY_TILE_SET);
-    expect(moveLayout(EMPTY_TILE_SET, "money", 3)).toBe(EMPTY_TILE_SET);
+    expect(moveLayout(EMPTY_TILE_SET, "mind", 0)).toBe(EMPTY_TILE_SET);
+    expect(moveLayout(EMPTY_TILE_SET, "mind", -1)).toBe(EMPTY_TILE_SET);
+    expect(moveLayout(EMPTY_TILE_SET, "money", 4)).toBe(EMPTY_TILE_SET);
     expect(moveLayout(EMPTY_TILE_SET, "nothing", 2)).toBe(EMPTY_TILE_SET);
     expect(moveLayout(EMPTY_TILE_SET, "week", Number.NaN)).toBe(EMPTY_TILE_SET);
   });
@@ -693,7 +695,7 @@ describe("the user's own layouts", () => {
   test("setHidden hides and shows, and returns the same set when nothing changes", () => {
     const out = setHidden(EMPTY_TILE_SET, "week", true);
     expect(out.hidden).toEqual(["week"]);
-    expect(out.current).toBe("today");
+    expect(out.current).toBe("mind");
     expect(setHidden(out, "week", true)).toBe(out);
     expect(setHidden(out, "week", false).hidden).toEqual([]);
     expect(setHidden(EMPTY_TILE_SET, "week", false)).toBe(EMPTY_TILE_SET);
@@ -703,7 +705,7 @@ describe("the user's own layouts", () => {
 
   test("setHidden never hides the last layout that is visible", () => {
     let set: TileSet = EMPTY_TILE_SET;
-    for (const base of ["week", "quests", "money"]) set = setHidden(set, base, true);
+    for (const base of ["mind", "week", "quests", "money"]) set = setHidden(set, base, true);
     expect(setHidden(set, "today", true)).toBe(set);
   });
 
@@ -717,7 +719,7 @@ describe("the user's own layouts", () => {
 
   test("setCurrent opens a visible layout, and refuses anything else", () => {
     expect(setCurrent(EMPTY_TILE_SET, "week").current).toBe("week");
-    expect(setCurrent(EMPTY_TILE_SET, "today")).toBe(EMPTY_TILE_SET);
+    expect(setCurrent(EMPTY_TILE_SET, "mind")).toBe(EMPTY_TILE_SET);
     expect(setCurrent(EMPTY_TILE_SET, "nothing")).toBe(EMPTY_TILE_SET);
     expect(setCurrent(EMPTY_TILE_SET, "__proto__")).toBe(EMPTY_TILE_SET);
     const hidden = setHidden(EMPTY_TILE_SET, "money", true);
@@ -915,7 +917,7 @@ describe("parseTileSet cannot return a broken desk", () => {
     expect(parseTileSet(JSON.parse(serializeTileSet(set)))).toEqual(set);
   });
 
-  test("the four built in layouts are always there, with the catalog's titles and bases", () => {
+  test("the five built in layouts are always there, with the catalog's titles and bases", () => {
     const set = parseTileSet(
       stored({
         layouts: [
@@ -924,9 +926,10 @@ describe("parseTileSet cannot return a broken desk", () => {
         ],
       }),
     );
-    expect(ids(set)).toEqual(["money", "u1", "today", "week", "quests"]);
-    expect(set.layouts[0]).toEqual({ id: "money", title: "Money", base: "money" });
-    expect(set.layouts[1]).toEqual({ id: "u1", title: "Mine", base: "week" });
+    // The Mind, missing from what was stored, leads the rail; the other missing ones follow.
+    expect(ids(set)).toEqual(["mind", "money", "u1", "today", "week", "quests"]);
+    expect(set.layouts[1]).toEqual({ id: "money", title: "Money", base: "money" });
+    expect(set.layouts[2]).toEqual({ id: "u1", title: "Mine", base: "week" });
   });
 
   test("the user's layouts keep their order; a bad or repeated id goes; titles are cleaned; a base must be built in", () => {
@@ -952,14 +955,14 @@ describe("parseTileSet cannot return a broken desk", () => {
         ],
       }),
     );
-    expect(ids(set)).toEqual(["today", "u3", "u1", "u5", "u6", "week", "quests", "money"]);
-    expect(set.layouts[1]).toEqual({ id: "u3", title: "Third", base: "quests" });
-    expect(set.layouts[2]).toEqual({ id: "u1", title: "First", base: "today" });
-    expect(set.layouts[3]).toEqual({ id: "u5", title: "Layout", base: "money" });
-    expect(set.layouts[4]).toEqual({ id: "u6", title: "Six", base: "today" });
+    expect(ids(set)).toEqual(["mind", "today", "u3", "u1", "u5", "u6", "week", "quests", "money"]);
+    expect(set.layouts[2]).toEqual({ id: "u3", title: "Third", base: "quests" });
+    expect(set.layouts[3]).toEqual({ id: "u1", title: "First", base: "today" });
+    expect(set.layouts[4]).toEqual({ id: "u5", title: "Layout", base: "money" });
+    expect(set.layouts[5]).toEqual({ id: "u6", title: "Six", base: "today" });
   });
 
-  test("anything past twelve layouts is dropped, and the built in four always stay", () => {
+  test("anything past thirteen layouts is dropped, and the built in five always stay", () => {
     const users = Array.from({ length: 10 }, (_, index) => ({
       id: `u${index + 1}`,
       title: `Layout ${index + 1}`,
@@ -968,6 +971,7 @@ describe("parseTileSet cannot return a broken desk", () => {
     const set = parseTileSet(stored({ layouts: users }));
     expect(set.layouts).toHaveLength(MAX_LAYOUTS);
     expect(ids(set)).toEqual([
+      "mind",
       "u1",
       "u2",
       "u3",
@@ -988,14 +992,14 @@ describe("parseTileSet cannot return a broken desk", () => {
       stored({ hidden: ["week", "nothing", "week", 7, "__proto__", "u9", "money"] }),
     );
     expect(some.hidden).toEqual(["week", "money"]);
-    const all = parseTileSet(stored({ hidden: ["money", "today", "week", "quests"] }));
-    expect(all.hidden).toEqual(["money", "week", "quests"]);
-    expect(all.current).toBe("today");
+    const all = parseTileSet(stored({ hidden: ["money", "today", "week", "quests", "mind"] }));
+    expect(all.hidden).toEqual(["money", "today", "week", "quests"]);
+    expect(all.current).toBe("mind");
   });
 
   test("current falls back to the first visible layout", () => {
     for (const current of [undefined, null, 7, "mine", "__proto__", "u1", "week"]) {
-      const set = parseTileSet(stored({ current, hidden: ["today", "week"] }));
+      const set = parseTileSet(stored({ current, hidden: ["mind", "today", "week"] }));
       expect(set.current, String(current)).toBe("quests");
     }
     expect(parseTileSet(stored({ current: "money" })).current).toBe("money");
@@ -1357,10 +1361,10 @@ describe("parseTileSet cannot return a broken desk", () => {
     const set = parseTileSet(hostile);
     const probe = {} as Record<string, unknown>;
     expect(probe.polluted).toBeUndefined();
-    expect(ids(set)).toEqual(["today", "u1", "week", "quests", "money"]);
-    expect(set.layouts[1]).toEqual({ id: "u1", title: "Mine", base: "today" });
+    expect(ids(set)).toEqual(["mind", "today", "u1", "week", "quests", "money"]);
+    expect(set.layouts[2]).toEqual({ id: "u1", title: "Mine", base: "today" });
     expect(set.hidden).toEqual([]);
-    expect(set.current).toBe("today");
+    expect(set.current).toBe("mind");
     expect(Object.keys(set.slots)).toEqual(["u1"]);
     expect(Object.keys(set.slots.u1)).toEqual(["wide"]);
     const wide = arrangementOf(set, "u1", "wide");
@@ -1440,7 +1444,8 @@ describe("repairArrangement, for one arrangement from outside the engine", () =>
 
   test("MAX_TREE_DEPTH is the number of panes, and a tree that deep is read", () => {
     expect(MAX_TREE_DEPTH).toBe(PANES.length);
-    expect(MAX_TREE_DEPTH).toBe(14);
+    // Fifteen since the Mind pane joined the catalog.
+    expect(MAX_TREE_DEPTH).toBe(15);
     let node: unknown = { kind: "leaf", id: "l1", tabs: [PANE_IDS[0]], active: PANE_IDS[0] };
     for (let level = 1; level < MAX_TREE_DEPTH; level += 1) {
       const pane = PANE_IDS[level];
@@ -2075,9 +2080,13 @@ describe("the engine is pure", () => {
   test("the whole engine can be reached through one import", async () => {
     const engine = await import("@/app/lib/v2/tiles");
     expect(engine.GAP).toBe(6);
-    expect(engine.PANES).toHaveLength(14);
-    expect(engine.BUILT_IN_LAYOUTS[0].id).toBe("today");
-    expect(engine.MAX_LAYOUTS).toBe(12);
+    // Fifteen panes: the Mind joined the catalog in stage 1a. Its layout came
+    // on in 1b (Task G): first on the rail, with MAX_LAYOUTS raised to 13 so the
+    // user keeps room for eight of their own.
+    expect(engine.PANES).toHaveLength(15);
+    expect(engine.MIND_LAYOUT_ON).toBe(true);
+    expect(engine.BUILT_IN_LAYOUTS[0].id).toBe("mind");
+    expect(engine.MAX_LAYOUTS).toBe(13);
     expect(engine.screenClassFor(390)).toBe("compact");
     expect(engine.screenClassFor(1600)).toBe("wide");
     expect(engine.EMPTY_TILE_SET.slots).toEqual({});
@@ -2089,7 +2098,7 @@ describe("the engine is pure", () => {
     expect(engine.optionsOf(start, "calendar")).toEqual({ days: "auto" });
     expect(engine.closePane(engine.defaultArrangement("compact", "week"), "calendar").tree).not.toBeNull();
     expect(engine.cleanTitle("  Mine ")).toBe("Mine");
-    expect(engine.MAX_TREE_DEPTH).toBe(14);
+    expect(engine.MAX_TREE_DEPTH).toBe(15);
     expect(engine.isDefault(start, "regular", "today")).toBe(true);
     expect(engine.repairArrangement(null).tree).toBeNull();
     for (const name of [

@@ -41,9 +41,10 @@ import type { QuestsScreenData } from "@/app/lib/v2/view/desk-data";
 import { dayLabel } from "@/app/lib/v2/view/format";
 import {
   TODAY_COPY,
-  dayAndMonth,
+  dueLabel,
   identityFor,
   laneSummary,
+  pastFromMs,
   shownLane,
   splitTitle,
 } from "@/app/lib/v2/view/today";
@@ -64,7 +65,7 @@ export interface QuestItem {
   lane: LaneKey | null;
   /** Resolved exactly as a stop's is on Today (`identityFor`). */
   identity: { label: string; color: string; source: "tag" | "lane" } | null;
-  /** "13 November", or null when it has no date. Its calendar day in the user's zone. */
+  /** "13 November", "Today at 08:00" once that time has gone by, or null when it has no date. Read in the user's zone. */
   due: string | null;
   /**
    * Where its date stands against the planned day, read from the planner's own
@@ -189,15 +190,15 @@ export const QUESTS_COPY = {
   /** The steps pane's lane filter. */
   filterLabel: "Show steps from",
   filterAll: "All",
-  noLanes: "No lanes yet.",
-  noSteps: "No open steps in any lane.",
-  noSide: "Nothing without a lane.",
+  noLanes: "No lanes yet. A lane is a long piece of work, and its next step shows here.",
+  noSteps: "No open steps in any lane. An open task in a lane shows here.",
+  noSide: "Nothing without a lane. A task that belongs to no lane shows here.",
   /** How many things were finished in the span. */
   doneTotal: "{count} finished",
   /** The rate, shown only when the history covers the span and something was finished. */
   donePerWeek: "{rate} a week",
   /** A span the history covers and nothing was finished in. There is no rate of zero. */
-  doneNone: "Nothing finished in this span.",
+  doneNone: "Nothing finished in this span. Finish a task and it shows here.",
   /**
    * The source keeps no history at all (`historyThrough` is null). It says what is
    * true and shows no number: a rate over days nobody can see would be invented.
@@ -265,7 +266,7 @@ export function withinDays(day: DateKey, end: DateKey, days: number): boolean {
 
 interface OpenEntry {
   item: QuestItem;
-  dueMs: number | null;
+  past: boolean;
 }
 
 interface DoneEntry {
@@ -309,24 +310,27 @@ export function buildQuestsView(
   // A due date is read on its CALENDAR day in the user's zone, which is how the
   // planner decides "closes today" (plan/rank.ts) and how Today words a date. Not
   // `doneDayOf`'s planning day: see the note at the top of this file.
-  const whenOf = (dueMs: number | null): QuestItem["when"] => {
+  const whenOf = (dueMs: number | null, past: boolean): QuestItem["when"] => {
     if (dueMs === null) return "none";
-    if (dueMs < referenceMs) return "past";
+    if (past) return "past";
     if (zonedDateKey(dueMs, zone) === input.date) return "today";
     if (dueMs - referenceMs <= windowMs) return "soon";
     return "later";
   };
 
   // ------------------------------------------------------------- open items
-  // The one list both views count: every candidate, worked on today or not.
-  const open = input.candidates;
+  // The one list both views count: every candidate, worked on today or not, and
+  // every open task that already has its hour today.
+  const open = [...input.candidates, ...(data.placed ?? [])];
 
   const entries: OpenEntry[] = rankCandidates(open, reference.instant, rules, input.date).map(
     ({ candidate }, index) => {
       const dueMs = maybeInstantMs(candidate.due);
+      const pastFrom = pastFromMs(candidate);
+      const past = dueMs !== null && pastFrom !== null && pastFrom < referenceMs;
       const { title, detail } = splitTitle(candidate.title);
       return {
-        dueMs,
+        past,
         item: {
           id: candidate.id,
           title,
@@ -334,8 +338,8 @@ export function buildQuestsView(
           lane: laneOf(candidate),
           identity: identityOf(candidate),
           // Calendar day, as `whenOf` reads it.
-          due: dueMs === null ? null : dayAndMonth(zonedDateKey(dueMs, zone)),
-          when: whenOf(dueMs),
+          due: dueMs === null ? null : dueLabel(dueMs, past, input.date, zone),
+          when: whenOf(dueMs, past),
           hard: candidate.hard,
           rank: index + 1,
           worked: workedIds.has(candidate.id),
@@ -401,7 +405,7 @@ export function buildQuestsView(
   const lanes: QuestLane[] = data.lanes.map((lane) => {
     const line = lines.find((entry) => entry.color !== null && entry.key === lane.key);
     const own = entries.filter((entry) => entry.item.lane === lane.key);
-    const past = own.filter((entry) => entry.dueMs !== null && entry.dueMs < referenceMs).length;
+    const past = own.filter((entry) => entry.past).length;
     const finishedHere = finished.filter((entry) => entry.lane === lane.key).length;
     const openHere = line?.open ?? 0;
     const quiet = openHere === 0 && finishedHere === 0;

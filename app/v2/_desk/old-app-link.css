@@ -1,0 +1,26 @@
+/* The phone bar's quiet link to the old app: the bar's own face and the quiet
+   ink, 44px to press, pushed to the right beside the appearance control. */
+[data-v2-root] .v2-desk-old-app {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 10px;
+  color: var(--v2-ink-2);
+  font: 500 12px/1 var(--v2-display);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+[data-v2-root] .v2-desk-old-app:hover {
+  color: var(--v2-ink);
+}
+
+/* On the rail it stands under the layouts, at the names' own left edge. */
+[data-v2-root] .v2-desk-rail .v2-desk-old-app {
+  flex: none;
+  align-self: flex-start;
+  margin-left: 0;
+  padding: 0 8px;
+}

@@ -732,7 +732,7 @@ describe("the cookie", () => {
   });
 
   test("an untouched desk: the version, the rail, nothing hidden, the open layout, no arrangement", () => {
-    expect(encodeTileCookie(EMPTY_TILE_SET)).toBe("1!today~week~quests~money!!today!!!");
+    expect(encodeTileCookie(EMPTY_TILE_SET)).toBe("1!mind~today~week~quests~money!!mind!!!");
   });
 
   test("a layout of the user's, a hidden one, and the open layout rearranged on one class", () => {
@@ -741,7 +741,7 @@ describe("the cookie", () => {
     set = setHidden(set, "week", true);
     expect(set.current).toBe("u1");
     expect(encodeTileCookie(set)).toBe(
-      "1!today~week~quests~money~u1.quests.Deep'20work!week!u1!!h3600(lanes*)h5000(steps*)(side-quests*~done)!",
+      "1!mind~today~week~quests~money~u1.quests.Deep'20work!week!u1!!h3600(lanes*)h5000(steps*)(side-quests*~done)!",
     );
   });
 
@@ -792,7 +792,7 @@ describe("the cookie", () => {
   });
 
   test("the other layouts' arrangements are left out on purpose", () => {
-    let set = withArrangement(EMPTY_TILE_SET, "money", "wide", closePane(defaultArrangement("wide", "money"), "hours"));
+    let set = withArrangement(setCurrent(EMPTY_TILE_SET, "today"), "money", "wide", closePane(defaultArrangement("wide", "money"), "hours"));
     set = withArrangement(set, "today", "wide", closePane(defaultArrangement("wide", "today"), "status"));
     expect(set.current).toBe("today");
     const text = encodeTileCookie(set) as string;
@@ -872,8 +872,8 @@ describe("the worst case fits", () => {
     expect((atEdge as string).length).toBe(TILE_COOKIE_MAX);
     const back = decodeTileCookie(atEdge as string);
     expect(back).not.toBe(EMPTY_TILE_SET);
-    expect(back.layouts.map((meta) => meta.id)).toEqual(["today", "week", "quests", "money", "u1"]);
-    expect(back.layouts[4].title).toBe(cleanTitle("a".repeat(fill)));
+    expect(back.layouts.map((meta) => meta.id)).toEqual(["mind", "today", "week", "quests", "money", "u1"]);
+    expect(back.layouts[5].title).toBe(cleanTitle("a".repeat(fill)));
 
     expect(encodeTileCookie(desk("a".repeat(fill + 1)))).toBeNull();
     const pastEdge = frame.replace("u1.today.", `u1.today.${"a".repeat(fill + 1)}`);
@@ -958,9 +958,10 @@ describe("reading the cookie is the engine's parser", () => {
   test("a title comes back as the parser cleans it", () => {
     const set = addLayout(EMPTY_TILE_SET, "<script>alert(1)</script>", "today", "wide");
     const back = decodeTileCookie(encodeTileCookie(set) as string);
-    expect(back.layouts[4]).toEqual({ id: "u1", title: cleanTitle("<script>alert(1)</script>"), base: "today" });
+    expect(back.layouts[5]).toEqual({ id: "u1", title: cleanTitle("<script>alert(1)</script>"), base: "today" });
+    // A cookie from before the Mind layout: the Mind leads the rail it is read into.
     const raw = decodeTileCookie("1!today~week~quests~money~u1.today.'09a'00b'0a!!u1!!!");
-    expect(raw.layouts[4].title).toBe(cleanTitle("\ta\u0000b\n"));
+    expect(raw.layouts[5].title).toBe(cleanTitle("\ta\u0000b\n"));
   });
 
   test("a hand written cookie is repaired by the parser, not trusted", () => {
@@ -990,7 +991,7 @@ describe("reading the cookie is the engine's parser", () => {
         },
       }),
     );
-    expect(back.layouts.map((meta) => meta.id)).toEqual(["money", "u7", "today", "week", "quests"]);
+    expect(back.layouts.map((meta) => meta.id)).toEqual(["mind", "money", "u7", "today", "week", "quests"]);
   });
 
   test("anything malformed, oversized or of another version is the empty desk", () => {
@@ -1057,9 +1058,9 @@ describe("reading the cookie is the engine's parser", () => {
 
   test("the words Object.prototype has, where a token may stand, are only words to the parser", () => {
     const back = decodeTileCookie("1!today~week~quests~money~constructor~prototype!constructor!constructor!!(today*)_o.constructor.prototype.x!");
-    expect(back.layouts.map((meta) => meta.id)).toEqual(["today", "week", "quests", "money"]);
+    expect(back.layouts.map((meta) => meta.id)).toEqual(["mind", "today", "week", "quests", "money"]);
     expect(back.hidden).toEqual([]);
-    expect(back.current).toBe("today");
+    expect(back.current).toBe("mind");
     expect(back.slots).toEqual({});
     expect(Object.getPrototypeOf(back.slots)).toBe(Object.prototype);
   });

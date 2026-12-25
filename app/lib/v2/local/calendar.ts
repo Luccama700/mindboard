@@ -216,16 +216,21 @@ export async function localCalendarFrom(
     }),
   );
 
-  return calendarScreenData({
-    timeZone: zone,
-    now: wholeSecond(now),
-    rules: planner,
-    events,
-    calendars,
-    range: meta.calendarRange ?? rangeOfEvents(events, zone),
-    wanted,
-    weekParam,
-  });
+  return {
+    ...calendarScreenData({
+      timeZone: zone,
+      now: wholeSecond(now),
+      rules: planner,
+      events,
+      calendars,
+      range: meta.calendarRange ?? rangeOfEvents(events, zone),
+      wanted,
+      weekParam,
+    }),
+    // Every page that reads a folder hands it the real clock, so the screen
+    // keeps it running (the sample's stays fixed).
+    liveClock: true,
+  };
 }
 
 function asScreenCalendar(calendar: LocalCalendar): ScreenCalendar {

@@ -656,6 +656,8 @@ describe("the screen the sample renders", () => {
       schemeId: CUSTOM_SCHEME_ID,
       background: "#120A1F",
       accent: paper.accent,
+      // Paper's places and its now stay on, so what it started from is kept.
+      look: { preset: paper.id },
     });
 
     await act(async () => {

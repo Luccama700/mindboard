@@ -466,7 +466,28 @@ describe("openPane", () => {
     const closed = closePane(start, "calendar");
     expect(closed.lastSpot.calendar).toEqual({ beside: "not-today", zone: "right", ratio: 0.29 });
     const back = openPane(closed, "calendar", null, SPECS);
+    // Back around the WHOLE sibling it sat beside, not split into one corner of
+    // it (D1, 23 December audit): the tree is the one it was closed from.
+    expect(signature(back.tree)).toBe(signature(start.tree));
+    expect(signature(back.tree)).toBe("h29(v56([not-today,past-due]|[today,status])|[calendar])");
+  });
+
+  test("a spot as storage holds it (three fields only) still goes beside the pane it names", () => {
+    const start = arrangement(
+      split("s1", "h", 0.29, split("s2", "v", 0.56, leaf("l3", "not-today", "past-due"), leaf("l4", "today", "status")), leaf("l5", "calendar")),
+    );
+    const closed = closePane(start, "calendar");
+    const loaded = { ...closed, lastSpot: { calendar: { beside: "not-today", zone: "right" as const, ratio: 0.29 } } };
+    const back = openPane(loaded, "calendar", null, SPECS);
     expect(signature(back.tree)).toBe("v56(h29([not-today,past-due]|[calendar])|[today,status])");
+  });
+
+  test("a tab closed from the middle of its strip comes back to the same place", () => {
+    const start = arrangement(stackedPair());
+    const closed = closePane(start, "status");
+    const back = openPane(closed, "status", null, SPECS);
+    expect((leafOf(back.tree, "status") as Leaf).tabs).toEqual(["today", "status", "past-due", "not-today"]);
+    expect((leafOf(back.tree, "status") as Leaf).active).toBe("status");
   });
 
   test("a remembered tab spot brings the pane back as a tab", () => {

@@ -29,7 +29,8 @@ export function SideQuestsPane({ options }: PaneBodyProps) {
 
   const items = useMemo(() => {
     if (view === null || quests === null || sort === "clock") return view?.side ?? [];
-    const place = new Map(quests.input.candidates.map((candidate, index) => [candidate.id, index]));
+    const listed = [...quests.input.candidates, ...(quests.placed ?? [])];
+    const place = new Map(listed.map((candidate, index) => [candidate.id, index]));
     return [...view.side].sort((a, b) => (place.get(a.id) ?? 0) - (place.get(b.id) ?? 0));
   }, [view, quests, sort]);
 

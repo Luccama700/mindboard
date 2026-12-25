@@ -91,12 +91,11 @@ export const IDENTITY_TOKEN_NAMES = [
 /** Every string the appearance panel prints. */
 export const APPEARANCE_COPY = {
   /** The accessible name of the control that opens the panel. */
-  open: "Appearance",
-  title: "Appearance",
+  open: "Colours",
+  title: "Colours and text",
   close: "Close",
-  schemes: "Colour scheme",
-  custom: "Custom",
-  customHint: "Pick your own two colours.",
+  schemes: "Ready made",
+  custom: "Your own",
   background: "Background",
   accent: "Accent",
   reset: "Reset to black and purple",

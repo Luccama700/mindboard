@@ -1,5 +1,7 @@
 import { DESK_COPY } from "@/app/lib/v2/view/desk";
 import { MONEY_COPY, type MoneyAge } from "@/app/lib/v2/view/money";
+import { useDeskDataMaybe } from "../../_desk/desk-data-provider";
+import { useMind } from "../mind/context";
 
 // What every Money pane says about itself before it says anything else.
 //
@@ -22,6 +24,15 @@ export function MoneyAgeLine({ age }: { age: MoneyAge }) {
   return <p className="v2-money-age">{age.line}</p>;
 }
 
+/**
+ * Why there is no forecast, when the source could not work one out, or null.
+ * The panes it draws show this and never "none": a list of what is coming that
+ * is empty because nobody could read it must not say that nothing is coming.
+ */
+export function useForecastTrouble(): string | null {
+  return useDeskDataMaybe()?.trouble?.forecast ?? null;
+}
+
 /** The attribute a pane's root carries when its numbers are old. */
 export function staleMark(age: MoneyAge): "" | undefined {
   return age.stale ? "" : undefined;
@@ -36,7 +47,12 @@ export function LastKnown({ age }: { age: MoneyAge }) {
   return <span className="v2-money-tag">{MONEY_COPY.lastKnownTag}</span>;
 }
 
-/** The desk's one sentence for a source that holds no money data. */
+/**
+ * The desk's one sentence for a source that holds no money data, or could not
+ * read it, and for room view, which shows none.
+ */
 export function NoMoney() {
-  return <p className="v2-pane-note">{DESK_COPY.noMoney}</p>;
+  const { room } = useMind();
+  const trouble = useDeskDataMaybe()?.trouble?.money;
+  return <p className="v2-pane-note">{room ? DESK_COPY.moneyHidden : (trouble ?? DESK_COPY.noMoney)}</p>;
 }

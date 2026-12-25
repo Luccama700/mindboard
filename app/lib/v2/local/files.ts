@@ -28,13 +28,15 @@ import path from "node:path";
 import { z } from "zod";
 
 import { safeTimeZone } from "@/app/_components/date-utils";
-import { zonedDateKey } from "@/app/lib/snapshots/zoned-time";
 import type { EngineCalendarEvent, EngineTaskRow } from "@/app/lib/v2/engine/sources";
+import { isRealDateKey } from "@/app/lib/v2/compose/rows";
 import { parseRules } from "@/app/lib/v2/rules";
 import { RowShapeError, parseRulesDocument } from "@/app/lib/v2/store/mappers";
 import type { RulesDocument } from "@/app/lib/v2/store/types";
 import type { DateKey, Instant, PlannerRules } from "@/app/lib/v2/types";
-import type { TaskTag } from "@/app/lib/v2/view/screen-data";
+
+// Moved to the rows every source shares; still read from here by the folder's own files.
+export { groupTag, isRealDateKey } from "@/app/lib/v2/compose/rows";
 
 /** The folder's contents. Fixed names: nothing is ever derived from a request. */
 export const SNAPSHOT_FILES = {
@@ -167,22 +169,6 @@ const flag = z
   .boolean()
   .nullish()
   .transform((value) => value ?? false);
-
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-
-/**
- * A date key that names a day that exists.
- *
- * The shape is not enough. "2026-13-45" matches it and every piece of date
- * arithmetic downstream would quietly carry it forward as 2027-02-14, so the
- * day has to survive the round trip. Exported because the `date` parameter is
- * judged by the same rule.
- */
-export function isRealDateKey(value: string): boolean {
-  if (!DATE_ONLY.test(value)) return false;
-  const [year, month, day] = value.split("-").map(Number);
-  return zonedDateKey(Date.UTC(year, month - 1, day), "UTC") === value;
-}
 
 /**
  * A `date` column, as a date key.
@@ -368,20 +354,6 @@ export interface LocalGroup {
    * and the colour the user chose, when the folder carries no calendar list.
    */
   google_calendar_id: string | null;
-}
-
-/**
- * A group's tag: its name and the colour the user chose for it. None for a
- * group with no name or no colour, because the screen derives a readable text
- * colour from the tag and cannot do that with an empty string.
- *
- * The one rule for it: the day's tags (`tagsFor` in ./snapshot.ts) and the
- * history's (./quests.ts) both read a group through this.
- */
-export function groupTag(group: LocalGroup): TaskTag | null {
-  const { name, color } = group;
-  if (name === null || name.length === 0 || color === null || color.length === 0) return null;
-  return { label: name, color };
 }
 
 const groupRowSchema = z.object({

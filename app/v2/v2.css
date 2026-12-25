@@ -262,7 +262,7 @@ body:has([data-v2-root]) {
 [data-v2-root] .v2-feedline {
   color: var(--v2-ink-2);
   margin-top: 4px;
-  font-size: 14px;
+  font-size: 15px;
   text-wrap: pretty;
 }
 
@@ -336,7 +336,7 @@ body:has([data-v2-root]) {
 }
 
 [data-v2-root] .v2-allday-label {
-  font: 500 10px/14px var(--v2-display);
+  font: 500 12px/15px var(--v2-display);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--v2-ink-3);
@@ -347,7 +347,7 @@ body:has([data-v2-root]) {
   border-radius: 12px;
   background: var(--v2-card);
   color: var(--v2-ink-2);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 /* ------------------------------------------------------------------ energy */
@@ -361,7 +361,7 @@ body:has([data-v2-root]) {
 
 [data-v2-root] .v2-energy > span {
   color: var(--v2-ink-2);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 [data-v2-root] .v2-seg {
@@ -379,7 +379,7 @@ body:has([data-v2-root]) {
   z-index: 1;
   min-height: 44px;
   border-radius: 10px;
-  font: 600 14px/1 var(--v2-display);
+  font: 600 15px/1 var(--v2-display);
   color: var(--v2-ink-2);
   transition: color var(--v2-std) var(--v2-ease);
 }
@@ -409,7 +409,7 @@ body:has([data-v2-root]) {
   min-height: 22px;
   padding: 8px var(--v2-gutter) 0;
   color: var(--v2-ink-2);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 /* ---------------------------------------------------------------- the line */
@@ -490,7 +490,7 @@ body:has([data-v2-root]) {
 }
 
 [data-v2-root] .v2-stop h3 {
-  font: 600 16px/22px var(--v2-display);
+  font: 600 15px/22px var(--v2-display);
   text-wrap: pretty;
 }
 
@@ -520,7 +520,7 @@ body:has([data-v2-root]) {
 [data-v2-root] .v2-row .v2-detail {
   margin-top: 3px;
   color: var(--v2-ink-3);
-  font: 400 13px/1.35 var(--v2-text);
+  font: 400 12px/1.35 var(--v2-text);
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -530,7 +530,7 @@ body:has([data-v2-root]) {
 
 [data-v2-root] .v2-stop p {
   color: var(--v2-ink-3);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 [data-v2-root] .v2-stop .v2-leave {
@@ -543,7 +543,7 @@ body:has([data-v2-root]) {
 [data-v2-root] .v2-lit .v2-ident {
   margin-top: 2px;
   color: var(--v2-ident);
-  font: 500 12px/16px var(--v2-display);
+  font: 500 12px/15px var(--v2-display);
   letter-spacing: 0.02em;
 }
 
@@ -568,7 +568,7 @@ body:has([data-v2-root]) {
 [data-v2-root] .v2-stop .v2-tag {
   display: inline-block;
   margin-top: 4px;
-  font: 500 10px/14px var(--v2-display);
+  font: 500 12px/15px var(--v2-display);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--v2-ink-3);
@@ -664,7 +664,7 @@ body:has([data-v2-root]) {
 }
 
 [data-v2-root] .v2-lit .v2-when {
-  font: 600 14px/1 var(--v2-display);
+  font: 600 15px/1 var(--v2-display);
   font-variant-numeric: tabular-nums;
   color: var(--v2-ident);
 }
@@ -685,7 +685,7 @@ body:has([data-v2-root]) {
 [data-v2-root] .v2-lit .v2-detail {
   margin-top: 6px;
   color: var(--v2-ink-2);
-  font-size: 14px;
+  font-size: 15px;
   -webkit-line-clamp: 3;
   line-clamp: 3;
 }
@@ -693,7 +693,7 @@ body:has([data-v2-root]) {
 [data-v2-root] .v2-lit p {
   color: var(--v2-ink-2);
   margin-top: 6px;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 /* The accent is a mark at 3:1 on the PAGE, and the lit card is not the page: on
@@ -721,7 +721,7 @@ body:has([data-v2-root]) {
   border-radius: 14px;
   background: var(--v2-ident);
   color: var(--v2-on-ident);
-  font: 700 16px/1 var(--v2-display);
+  font: 700 15px/1 var(--v2-display);
   transition:
     transform var(--v2-quick) var(--v2-ease),
     filter var(--v2-quick) var(--v2-ease);
@@ -799,7 +799,7 @@ body:has([data-v2-root]) {
   position: absolute;
   left: calc(var(--v2-gutter) + var(--v2-time) + var(--v2-rail-gap));
   top: 6px;
-  font: 600 14px/22px var(--v2-display);
+  font: 600 15px/22px var(--v2-display);
   color: var(--v2-signal);
 }
 
@@ -807,7 +807,7 @@ body:has([data-v2-root]) {
 
 [data-v2-root] .v2-sub {
   padding: 26px var(--v2-gutter) 4px;
-  font: 600 16px/1 var(--v2-display);
+  font: 600 15px/1 var(--v2-display);
   color: var(--v2-ink-2);
 }
 
@@ -844,7 +844,7 @@ body:has([data-v2-root]) {
   justify-content: space-between;
   gap: 12px;
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 /* Which group or lane this row belongs to. On the line a dot on the rail says
@@ -890,21 +890,21 @@ body:has([data-v2-root]) {
   border: 1px solid var(--v2-edge);
   border-radius: 12px;
   color: var(--v2-signal);
-  font: 600 14px/1 var(--v2-display);
+  font: 600 15px/1 var(--v2-display);
 }
 
 /* --------------------------------------------------- the side column's parts */
 
 [data-v2-root] .v2-side-head {
   padding: 0 var(--v2-gutter) 8px;
-  font: 600 13px/1.2 var(--v2-display);
+  font: 600 12px/1.2 var(--v2-display);
   color: var(--v2-ink-3);
 }
 
 [data-v2-root] .v2-side-line {
   padding: 0 var(--v2-gutter) 8px;
   color: var(--v2-ink-2);
-  font-size: 14px;
+  font-size: 15px;
   text-wrap: pretty;
 }
 
@@ -927,7 +927,7 @@ body:has([data-v2-root]) {
 }
 
 [data-v2-root] .v2-lane-name {
-  font: 600 14px/1.2 var(--v2-display);
+  font: 600 15px/1.2 var(--v2-display);
 }
 
 /* The same dot the line uses, so one colour vocabulary covers both. */
@@ -944,13 +944,13 @@ body:has([data-v2-root]) {
 [data-v2-root] .v2-lane-count {
   margin-left: auto;
   color: var(--v2-ink-2);
-  font-size: 13px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 [data-v2-root] .v2-lane-due {
   color: var(--v2-ink-3);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 /* -------------------------------------------------------------------- nav */
@@ -1088,7 +1088,7 @@ body:has([data-v2-root]) {
 
 [data-v2-root] .v2-panel-label {
   color: var(--v2-ink-2);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 [data-v2-root] .v2-swatches {
@@ -1131,7 +1131,7 @@ body:has([data-v2-root]) {
 }
 
 [data-v2-root] .v2-swatch-name {
-  font: 500 13px/1.2 var(--v2-display);
+  font: 500 12px/1.2 var(--v2-display);
 }
 
 [data-v2-root] .v2-fields {
@@ -1145,7 +1145,7 @@ body:has([data-v2-root]) {
   flex-direction: column;
   gap: 6px;
   color: var(--v2-ink-2);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 [data-v2-root] .v2-field input {
@@ -1343,7 +1343,7 @@ body:has([data-v2-root]) {
     padding: 0 8px;
     border-radius: 8px;
     text-align: left;
-    font-size: 14px;
+    font-size: 15px;
   }
 
   [data-v2-root] .v2-nav a {
@@ -1375,7 +1375,7 @@ body:has([data-v2-root]) {
     border-radius: 8px;
     text-align: left;
     color: var(--v2-ink-3);
-    font: 500 13px/1.2 var(--v2-display);
+    font: 500 12px/1.2 var(--v2-display);
   }
 
   /* ---- the main column ---- */
@@ -1429,7 +1429,7 @@ body:has([data-v2-root]) {
 
   [data-v2-root] :where(.v2-side, .v2-pane) .v2-sub {
     padding: 0 0 6px;
-    font-size: 13px;
+    font-size: 12px;
     color: var(--v2-ink-3);
   }
 
@@ -1444,7 +1444,7 @@ body:has([data-v2-root]) {
      only `.v2-row b` after the :where() it would have lost to it: the side
      column's titles went back to 15px. The title is the row's only <b>. */
   [data-v2-root] :where(.v2-side, .v2-pane) .v2-row b.v2-row-title {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   [data-v2-root] :where(.v2-side, .v2-pane) .v2-more {

@@ -4,10 +4,20 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+  // /v2/* shows a signed in account's own day: nothing between the server and
+  // that browser may keep a copy, and it is never indexed.
+  //
   // /share/* is the only page reachable without a session (a link's token is
   // its only access): never indexed, never cached, never sent as a referrer.
   async headers() {
     return [
+      {
+        source: "/v2/:path*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
       {
         source: "/share/:path*",
         headers: [

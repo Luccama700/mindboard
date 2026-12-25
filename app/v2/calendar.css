@@ -68,7 +68,7 @@
 
 [data-v2-root] .v2-cal-name {
   color: var(--v2-ink-3);
-  font: 600 13px/1.2 var(--v2-display);
+  font: 600 12px/1.2 var(--v2-display);
 }
 
 /* The first of the two places the eye should land. */
@@ -79,10 +79,15 @@
   overflow-wrap: anywhere;
 }
 
+/* The near days' own label, for the layout that draws only them (below). */
+[data-v2-root] .v2-cal-week[data-days="near"] {
+  display: none;
+}
+
 [data-v2-root] .v2-cal-nothing {
   margin-top: 6px;
   color: var(--v2-ink-2);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 /* Three fixed slots, so Next stays where the hand left it whether or not there
@@ -114,7 +119,7 @@
   border: 1px solid var(--v2-edge);
   border-radius: 10px;
   color: var(--v2-ink-2);
-  font: 600 13px/1 var(--v2-display);
+  font: 600 12px/1 var(--v2-display);
   text-decoration: none;
   white-space: nowrap;
   transition:
@@ -155,7 +160,7 @@
   padding: 0;
   list-style: none;
   color: var(--v2-ink-2);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 /* The same dot a lane wears on the day's own line. */
@@ -182,7 +187,7 @@
   border: 1px dashed var(--v2-edge);
   border-radius: 12px;
   color: var(--v2-ink-2);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 /* ------------------------------------------------------------------- a chip */
@@ -203,13 +208,56 @@
   padding: 8px 12px 9px 11px;
   border-radius: 12px;
   background: var(--v2-lit);
-  border-inline-start: 3px solid var(--v2-lane);
   color: var(--v2-ink);
   transition: box-shadow var(--v2-quick) var(--v2-ease);
 }
 
+/* THE CALENDAR'S COLOUR IS A DOT, NEVER A STRIPE. A thick coloured edge down
+   one side of a card is the habit the design check flagged (23 Dec), so the
+   fill carries the tint and a small dot before the title carries the colour,
+   as the legend does. A planned block has no calendar, so no dot. */
+[data-v2-root] .v2-cal-chip:not([data-kind="planned"]) .v2-cal-chip-title::before,
+[data-v2-root] .v2-cal-span::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--v2-lane);
+  vertical-align: 0.1em;
+}
+
 [data-v2-root] .v2-cal-chip:hover {
   box-shadow: 0 0 0 1px var(--v2-ident);
+}
+
+/* A CONCERN IN FOCUS ON THE MIND (Task G). Its group's blocks stay at full
+   ink with a quiet ring; another group's blocks step back. Opacity is used
+   here and nowhere else on the calendar, because the state is temporary and
+   the block that matters stays at full ink (look verdict, focus dimming).
+   An unmapped block has no mark and does not change. Reduced motion is
+   v2.css's one rule, as for the rest of this sheet. */
+[data-v2-root] .v2-cal-chip,
+[data-v2-root] .v2-cal-span {
+  transition:
+    box-shadow var(--v2-quick) var(--v2-ease),
+    opacity var(--v2-std) var(--v2-ease);
+}
+
+[data-v2-root] .v2-cal-chip[data-focus="dim"],
+[data-v2-root] .v2-cal-span[data-focus="dim"] {
+  opacity: 0.16;
+}
+
+[data-v2-root] .v2-cal-chip[data-focus="lit"],
+[data-v2-root] .v2-cal-span[data-focus="lit"] {
+  box-shadow: 0 0 0 1px var(--v2-ident);
+}
+
+/* A planned block wears no calendar's colour, so its ring is the accent. */
+[data-v2-root] .v2-cal-chip[data-kind="planned"][data-focus="lit"] {
+  box-shadow: 0 0 0 1px var(--v2-accent);
 }
 
 /* What the app planned, never to be mistaken for what is on the calendar: no
@@ -231,7 +279,7 @@
 
 [data-v2-root] .v2-cal-chip-time {
   color: var(--v2-ink-2);
-  font: 400 13px/1.35 var(--v2-text);
+  font: 400 12px/1.35 var(--v2-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -246,7 +294,7 @@
 
 [data-v2-root] .v2-cal-chip-loc {
   color: var(--v2-ink-2);
-  font: 400 13px/1.35 var(--v2-text);
+  font: 400 12px/1.35 var(--v2-text);
   overflow-wrap: anywhere;
 }
 
@@ -275,7 +323,7 @@
 [data-v2-root] .v2-cal-aday h3 {
   margin-bottom: 8px;
   color: var(--v2-ink-2);
-  font: 600 14px/1.2 var(--v2-display);
+  font: 600 15px/1.2 var(--v2-display);
 }
 
 [data-v2-root] .v2-cal-aday[data-today] h3 {
@@ -300,7 +348,7 @@
   border-radius: 12px;
   background: var(--v2-card);
   color: var(--v2-ink-2);
-  font-size: 13px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -375,7 +423,7 @@
   padding: 0 4px;
   border-radius: 13px;
   color: var(--v2-ink);
-  font: 600 16px/1 var(--v2-display);
+  font: 600 15px/1 var(--v2-display);
   font-variant-numeric: tabular-nums;
 }
 
@@ -399,7 +447,7 @@
   grid-column: 1;
   padding-right: 8px;
   color: var(--v2-ink-3);
-  font: 500 11px/22px var(--v2-display);
+  font: 500 12px/22px var(--v2-display);
   text-align: right;
   white-space: nowrap;
 }
@@ -411,7 +459,6 @@
   overflow: hidden;
   border-radius: 6px;
   background: var(--v2-lit);
-  border-inline-start: 3px solid var(--v2-lane);
   color: var(--v2-ink);
   font: 600 12px/22px var(--v2-display);
   text-overflow: ellipsis;
@@ -421,7 +468,6 @@
 /* A bar that runs on past the edge of what is drawn: the square end says so. */
 [data-v2-root] .v2-cal-span[data-before] {
   margin-inline-start: 0;
-  border-inline-start-width: 0;
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
@@ -435,7 +481,10 @@
 /* THE HOURS. Everything in here is positioned against the grid's column lines
    and the canvas's own height, so none of it depends on a row being sized: the
    canvas fills what the pane gives it, and never gives an hour less than 28px,
-   at which point the scroller scrolls instead. */
+   at which point the scroller scrolls instead. 28px is HOUR_MIN_PX in the view,
+   which deals the chips' columns at that scale until the pane has measured the
+   hour it really draws (see useHourHeight in calendar-grid.tsx), and never on
+   less: change both or neither. */
 [data-v2-root] .v2-cal-canvas {
   position: relative;
   flex: 1 0 auto;
@@ -464,7 +513,7 @@
   right: 8px;
   transform: translateY(-50%);
   color: var(--v2-ink-3);
-  font: 500 11px/1 var(--v2-display);
+  font: 500 12px/1 var(--v2-display);
   font-variant-numeric: tabular-nums;
 }
 
@@ -521,12 +570,18 @@
    wraps, so a line with no room left moves to a second column, which the
    chip's overflow clips: a short chip shows its title alone, and nothing is cut
    through the middle or dropped from what a screen reader hears. */
+/* NEVER A SLIVER. A chip is at least 22px tall (CHIP_MIN_PX in the view), so a
+   ten minute block still shows its title, and one that would then run out of
+   the bottom of the day is lifted to fit. The view deals the overlap columns on
+   that same 22px at the hour height the grid is drawn at (never under 28px,
+   below), so a chip grown to its floor never paints over the next one in its
+   column. */
 [data-v2-root] .v2-cal-col .v2-cal-chip {
   position: absolute;
-  top: calc(var(--v2-cal-at) * 100% + 1px);
+  top: min(calc(var(--v2-cal-at) * 100% + 1px), calc(100% - 23px));
   left: calc(var(--v2-cal-i) / var(--v2-cal-n) * 100% + 2px);
   width: calc(100% / var(--v2-cal-n) - 4px);
-  height: calc(var(--v2-cal-span) * 100% - 2px);
+  height: max(22px, calc(var(--v2-cal-span) * 100% - 2px));
   container-type: size;
   container-name: v2-chip;
   flex-flow: column wrap;
@@ -553,13 +608,13 @@
 [data-v2-root] .v2-cal-col .v2-cal-chip-title {
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 15px;
 }
 
 [data-v2-root] .v2-cal-col .v2-cal-chip > span:not(.v2-cal-chip-title) {
   overflow: hidden;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -610,6 +665,34 @@
   border-end-end-radius: 0;
 }
 
+/* WHERE A HELD CARD WOULD BE PLANNED (Task G): the outline of the block the
+   drop would make, at its time and length, with the verb inside it. Dashed in
+   the accent like a planned block, because that is what it becomes; a drop
+   that changes nothing is outlined in the edge grey and says why. Out of the
+   pointer's way, so the drag keeps finding the day under it. */
+[data-v2-root] .v2-cal-drop {
+  position: absolute;
+  top: calc(var(--v2-cal-at) * 100%);
+  right: 2px;
+  left: 2px;
+  z-index: 3;
+  height: max(22px, calc(var(--v2-cal-span) * 100%));
+  margin: 0;
+  padding: 3px 6px;
+  overflow: clip;
+  border: 1.5px dashed var(--v2-accent);
+  border-radius: 6px;
+  background: var(--v2-page);
+  color: var(--v2-ink);
+  font: 700 12px/15px var(--v2-text);
+  pointer-events: none;
+}
+
+[data-v2-root] .v2-cal-drop[data-refused] {
+  border-color: var(--v2-edge);
+  color: var(--v2-ink-2);
+}
+
 /* Now, in today's column. Over the chips, and out of the pointer's way. */
 [data-v2-root] .v2-cal-now {
   position: absolute;
@@ -642,7 +725,7 @@
   border-radius: 6px;
   background: var(--v2-page);
   color: var(--v2-signal);
-  font: 600 11px/14px var(--v2-display);
+  font: 600 12px/15px var(--v2-display);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -668,8 +751,13 @@
    days keep their column lines at no width, and their columns, cells and bars
    are not drawn. */
 @container v2-cal (480px <= width < 760px) {
-  [data-v2-root] .v2-cal-grid [data-near="no"] {
+  [data-v2-root] .v2-cal-grid [data-near="no"],
+  [data-v2-root] .v2-cal-week[data-days="week"] {
     display: none;
+  }
+
+  [data-v2-root] .v2-cal-week[data-days="near"] {
+    display: inline;
   }
 }
 

@@ -43,3 +43,19 @@ describe("login page errors", () => {
     expect((button as HTMLButtonElement).disabled).toBe(false);
   });
 });
+
+describe("the login button and the way back", () => {
+  test("to the desk: the plain callback, and the desk in the cookie", async () => {
+    mocks.signInWithOAuth.mockResolvedValueOnce({ error: null });
+    const jar = vi.spyOn(document, "cookie", "set").mockImplementation(() => {});
+    window.history.replaceState(null, "", "/login?next=%2Fv2%2Fdesk%3Flayout%3Dweek");
+    render(<LoginPage />);
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() => expect(mocks.signInWithOAuth).toHaveBeenCalledTimes(1));
+    const [asked] = mocks.signInWithOAuth.mock.calls[0] as unknown as [{ options: { redirectTo: string } }];
+    expect(asked.options.redirectTo).toBe(`${window.location.origin}/auth/callback`);
+    expect(jar.mock.calls[0][0]).toContain("=%2Fv2%2Fdesk%3Flayout%3Dweek; Path=/auth/callback;");
+    jar.mockRestore();
+    window.history.replaceState(null, "", "/");
+  });
+});

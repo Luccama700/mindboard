@@ -27,6 +27,8 @@ The longer-term direction is to evolve Mindboard into an AI "second brain" / lif
 Shipped routes:
 
 - `/` dashboard: a **stream** (daily pulse header + NOW/NEXT/LATER task sections) as the left column, with a week calendar pane beside it on desktop (`hidden lg:block`, ~50/50 two-column grid); on mobile the stream stands alone and the calendar is the dedicated `/week` route.
+- `/v2/desk` (and `/v2`): the new desk, for a signed-in account on its own data. It only reads; the one write is a thought into the vault's Inbox (`app/actions/mind.ts`). Loader in `app/lib/v2/live/*`, session check in `app/lib/v2/viewer.ts`, one switch in `app/lib/v2/live-switch.ts`. After changing a font size in a sheet under `app/v2`, run `node scripts/v2-text-size.mjs`.
+- `/try` and `/welcome`: the sample board and the new landing, public and noindex, on invented data only. `app/lib/front-page.ts` decides which landing `/` shows.
 - `/login`: Google OAuth sign-in.
 - `/auth/callback`: exchanges Supabase OAuth code and persists Google provider tokens.
 - `/tasks`: every task, filterable by group (`?group=<id>` / `?group=inbox`), with the group manager (`app/tasks/groups-client.tsx`) and `/tasks/history`. The old `/groups`, `/groups/[id]` and `/inbox` routes are permanent redirects to it (`next.config.ts`).
@@ -353,6 +355,8 @@ There are exactly **two blessed boundary resolvers** — `todayKey(supabase, use
 **Horizon planning read.** `get_snapshot` — the in-app assistant tool (`app/lib/assistant/tools.ts`) and the remote MCP tool of the same name (`app/api/mcp/[transport]/route.ts`) — has a wide mode: pass `horizonDays` (1–60) or `verbose:true` and it returns a cross-domain plan over `today…+horizonDays` — per-day schedule (timed Google events, Mindboard time-blocks, materialized recurring-task occurrences, all source-tagged; free gaps; free-hours-before-5pm; committed minutes), every open task with due time/duration + a scheduled flag, upcoming recurring bills + projected end-of-day net worth per day, inventory run-out estimates, and the recent check-in trend + active goals — all in the user's zone with explicit ISO offsets. The bare `get_snapshot` (no args) keeps the lean, fast default shape (the assistant tool branches; the MCP `get_snapshot` is always the wide read, since the four lean `*_snapshot` MCP tools already exist). Pure aggregation lives in `app/lib/snapshots/planning.ts` (unit-tested, no fetching); the session-less fetch/compose assembler is `app/lib/snapshots/planning-read.ts` (`buildPlanningSnapshot`, client-agnostic so the service and session clients share it); the shared cashflow core is `app/lib/finance/forecast.ts` (`buildFinanceForecast`, also backing MCP `finance_forecast`).
 
 ## URC (remote-control sessions on the home PC)
+
+**Retired.** The PC's URC agent no longer runs, and the four tool descriptions say so. Don't offer `spawn_urc`; phone-steerable workers start with `fleet run`. The rest of this section describes the code that is still in the repo.
 
 URC starts a Claude Code **remote-control session** on Lucca's Windows PC from a claude.ai chat, over MCP, and hands back the private `claude.ai/code/session_…` link. Four tools (`spawn_urc` propose → `confirm_action`, `get_urc_status`, `list_urc_sessions`, `stop_urc`), migration `0054_urc.sql`, server logic in `app/lib/urc/*`, the PC's door at `app/api/urc/device/route.ts`, the agent in `worker/urc-agent.mjs` (+ pure `worker/urc-guards.mjs`). Operator docs: `worker/URC.md`.
 

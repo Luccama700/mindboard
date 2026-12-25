@@ -476,20 +476,196 @@ function forgetSpot(spots: Record<PaneId, Spot>, pane: PaneId): Record<PaneId, S
  * beside and the side it was on. A tab remembers the first other tab of its own
  * leaf; a leaf of its own remembers the first leaf of its sibling, the side it
  * was on, and the split's ratio, so reopening restores the proportion too.
+ *
+ * Those three fields are all a SAVED spot holds. A spot made here also carries
+ * the rest of what "back where it was" needs (`ReturnPlace`, below), so a pane
+ * closed and reopened in one session lands exactly where it was.
  */
 function spotFor(tree: TileNode, leaf: Leaf, pane: PaneId): Spot | null {
   if (leaf.tabs.length > 1) {
     const beside = leaf.tabs.find((tab) => tab !== pane);
-    return beside === undefined ? null : { beside, zone: "centre", ratio: null };
+    if (beside === undefined) return null;
+    return placed({ beside, zone: "centre", ratio: null }, { kind: "tab", index: leaf.tabs.indexOf(pane) });
   }
   const parent = parentOf(tree, leaf.id);
   if (parent === null) return null;
   const wasFirst = parent.first.id === leaf.id;
-  const sibling = leavesOf(wasFirst ? parent.second : parent.first)[0];
+  const siblingNode = wasFirst ? parent.second : parent.first;
+  const sibling = leavesOf(siblingNode)[0];
   if (sibling === undefined) return null;
   const zone: Zone =
     parent.dir === "h" ? (wasFirst ? "left" : "right") : wasFirst ? "top" : "bottom";
-  return { beside: sibling.active, zone, ratio: parent.ratio };
+  const path = pathTo(tree, leaf.id);
+  return placed(
+    { beside: sibling.active, zone, ratio: parent.ratio },
+    path === null
+      ? null
+      : { kind: "split", at: path.slice(0, -1), sibling: signature(siblingNode), shape: shapeOf(siblingNode) },
+  );
+}
+
+// ------------------------------------------------------ back where it was
+
+/**
+ * The part of a spot that is not saved: what puts a pane back EXACTLY where it
+ * was, and not only next to one pane of what it sat beside.
+ *
+ * A spot names one pane beside it. When the closed pane's sibling was itself a
+ * split, that pane is one corner of it, and splitting only that corner brings
+ * the pane back into a quarter of the room it had (D1 in the 23 December
+ * audit: wide Today's calendar came back at 470x666 instead of 947x1000). So a
+ * spot made by `closePane` also holds:
+ *
+ *  - for a pane of its own leaf: the path from the root to the node that took
+ *    its place (`at`, one character per split, 0 for first and 1 for second),
+ *    that node's signature, and its shape without ratios. Reopening wraps that
+ *    WHOLE node again, on the remembered side and at the remembered ratio.
+ *  - for a tab: its place in the strip, so it comes back where it was in the
+ *    strip and not at the end.
+ *
+ * It is held beside the spot, by the spot object, and not on it: the in-memory
+ * value of a spot stays the three fields it always was, so every pinned spot
+ * still compares equal. A table keyed by object adds no state the tree does not
+ * imply: the same close on the same tree writes the same place.
+ *
+ * IT IS SAVED. A pane closed today is often reopened after a reload, or after
+ * another tab wrote the desk, and a place held only in memory would be gone
+ * by then. So the saved desk writes it beside the spot's three fields
+ * (`savedPlaceOf`), and reading the desk attaches it to the spot it builds
+ * (`withSavedPlace`). A saved spot without one (written before it was saved,
+ * or with a place that does not read) reopens as it always did; a build from
+ * before this one reads the three fields and leaves the rest.
+ */
+type ReturnPlace =
+  | { kind: "tab"; index: number }
+  | { kind: "split"; at: string; sibling: string; shape: string };
+
+const RETURN_PLACES = new WeakMap<Spot, ReturnPlace>();
+
+function placed(spot: Spot, place: ReturnPlace | null): Spot {
+  if (place !== null) RETURN_PLACES.set(spot, place);
+  return spot;
+}
+
+/**
+ * A spot's place as the saved desk writes it beside the three fields: a tab's
+ * `index` in its strip, or a pane of its own leaf's `path` and `sibling`
+ * signature (the shape is the signature without its ratios, so it is not
+ * written). Null when the spot has none.
+ */
+export type SavedPlace = { index: number } | { path: string; sibling: string };
+
+export function savedPlaceOf(spot: Spot): SavedPlace | null {
+  const place = RETURN_PLACES.get(spot);
+  if (place === undefined) return null;
+  return place.kind === "tab" ? { index: place.index } : { path: place.at, sibling: place.sibling };
+}
+
+/** How long a saved sibling signature may be: every pane, each with a split around it, and room to spare. */
+const MAX_SAVED_SIGNATURE = 64 * PANES.length;
+const SAVED_SIGNATURE = /^[a-z0-9\-[\],|()]+$/;
+const SAVED_PATH = /^[01]*$/;
+
+/** A signature's shape: the same text without the percent after each split's direction. */
+function shapeOfSignature(text: string): string {
+  return text.replace(/([hv])[0-9]+\(/g, "$1(");
+}
+
+/**
+ * The spot with the place a saved desk wrote beside it, when that place reads:
+ * `index` a whole number below the catalog's size, on a tab's spot; `path` only
+ * 0s and 1s no deeper than a tree can be, and `sibling` a bounded signature,
+ * on a spot with a side. Anything else is ignored, never the spot itself.
+ * `stored` is the saved spot, read as a plain object by the caller, or a live
+ * spot, whose own place is kept.
+ */
+export function withSavedPlace(spot: Spot, stored: Readonly<Record<string, unknown>>): Spot {
+  // A desk built from live arrangements (the merge with another tab's write
+  // hands the parser the spots themselves): the place the spot already holds.
+  const held = RETURN_PLACES.get(stored as unknown as Spot);
+  if (held !== undefined) return (held.kind === "tab") === (spot.zone === "centre") ? placed(spot, held) : spot;
+  if (spot.zone === "centre") {
+    const index = stored.index;
+    if (typeof index === "number" && Number.isInteger(index) && index >= 0 && index < PANES.length) {
+      return placed(spot, { kind: "tab", index });
+    }
+    return spot;
+  }
+  const path = stored.path;
+  const sibling = stored.sibling;
+  if (typeof path !== "string" || path.length > PANES.length || !SAVED_PATH.test(path)) return spot;
+  if (typeof sibling !== "string" || sibling.length > MAX_SAVED_SIGNATURE || !SAVED_SIGNATURE.test(sibling)) return spot;
+  return placed(spot, { kind: "split", at: path, sibling, shape: shapeOfSignature(sibling) });
+}
+
+/** The path from the root to the node with this id, or null when it is not in the tree. */
+function pathTo(node: TileNode, id: string): string | null {
+  if (node.id === id) return "";
+  if (node.kind === "leaf") return null;
+  const first = pathTo(node.first, id);
+  if (first !== null) return `0${first}`;
+  const second = pathTo(node.second, id);
+  return second === null ? null : `1${second}`;
+}
+
+function nodeAt(node: TileNode, path: string): TileNode | null {
+  let current: TileNode = node;
+  for (const step of path) {
+    if (current.kind === "leaf") return null;
+    current = step === "0" ? current.first : current.second;
+  }
+  return current;
+}
+
+/** A signature without its ratios: which panes sit where, however the dividers were nudged. */
+function shapeOf(node: TileNode): string {
+  if (node.kind === "leaf") return `[${node.tabs.join(",")}]`;
+  return `${node.dir}(${shapeOf(node.first)}|${shapeOf(node.second)})`;
+}
+
+/**
+ * The node a pane of its own leaf goes back around, in order of trust: the
+ * node at the remembered path when it is the same subtree, then the nearest
+ * node around the pane it sat beside that is, then the same two tests on the
+ * shape alone (a divider inside it moved since). Null when none matches: the
+ * tree changed too much, and the pane goes beside one pane, as it always did.
+ */
+function returnTarget(tree: TileNode, beside: Leaf, place: Extract<ReturnPlace, { kind: "split" }>): TileNode | null {
+  const atPath = nodeAt(tree, place.at);
+  const besidePath = pathTo(tree, beside.id);
+  const around: TileNode[] = [];
+  if (besidePath !== null) {
+    for (let depth = besidePath.length; depth >= 0; depth -= 1) {
+      const found = nodeAt(tree, besidePath.slice(0, depth));
+      if (found !== null) around.push(found);
+    }
+  }
+  const holdsBeside = (node: TileNode) => pathTo(node, beside.id) !== null;
+  const tests: Array<(node: TileNode) => boolean> = [
+    (node) => signature(node) === place.sibling,
+    (node) => shapeOf(node) === place.shape,
+  ];
+  for (const same of tests) {
+    if (atPath !== null && holdsBeside(atPath) && same(atPath)) return atPath;
+    const near = around.find(same);
+    if (near !== undefined) return near;
+  }
+  return null;
+}
+
+/** The tree with `target` split in two: the pane on the remembered side, at the remembered share. */
+function wrapped(tree: TileNode, target: TileNode, pane: PaneId, zone: Zone, ratio: number | null): TileNode {
+  const number = nextIdNumber(tree);
+  const moved: Leaf = { kind: "leaf", id: `l${number}`, tabs: [pane], active: pane };
+  const paneFirst = zone === "left" || zone === "top";
+  return mapNode(tree, target.id, (found) => ({
+    kind: "split",
+    id: `s${number}`,
+    dir: zone === "left" || zone === "right" ? "h" : "v",
+    ratio: ratio === null ? EVEN_RATIO : normalizeRatio(ratio),
+    first: paneFirst ? moved : found,
+    second: paneFirst ? found : moved,
+  }));
 }
 
 /**
@@ -589,6 +765,24 @@ export function openPane(
   const spot = ownSpot(arrangement.lastSpot, pane);
   const beside = spot === null ? null : leafOf(tree, spot.beside);
   if (spot !== null && beside !== null) {
+    const place = RETURN_PLACES.get(spot);
+    if (place !== undefined && place.kind === "tab" && spot.zone === "centre") {
+      const moved = movePane(arrangement, pane, beside.id, "centre");
+      return moved === arrangement ? moved : moveTab(moved, pane, place.index);
+    }
+    const target =
+      place !== undefined && place.kind === "split" && spot.zone !== "centre"
+        ? returnTarget(tree, beside, place)
+        : null;
+    if (target !== null && spot.zone !== "centre") {
+      return result(arrangement, {
+        ...arrangement,
+        tree: normalize(wrapped(tree, target, pane, spot.zone, spot.ratio)),
+        maximized: null,
+        focus: pane,
+        lastSpot: forgetSpot(arrangement.lastSpot, pane),
+      });
+    }
     const moved = movePane(arrangement, pane, beside.id, spot.zone);
     const ratio = spot.ratio;
     if (spot.zone === "centre" || ratio === null || moved.tree === null) return moved;

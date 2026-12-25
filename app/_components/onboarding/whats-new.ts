@@ -3,6 +3,8 @@
 // onboarding controller render it. Newest first; ids must stay unique because
 // the unread dot compares localStorage[NEWS_SEEN_KEY] against NEWS[0].id.
 
+import { LIVE_DESK_OPEN } from "@/app/lib/v2/live-switch";
+
 export const NEWS_SEEN_KEY = "mb-news-seen";
 
 export type NewsEntry = {
@@ -12,7 +14,20 @@ export type NewsEntry = {
   items: string[];
 };
 
+/** Shown only while the desk is open, so closing it takes its news away too. */
+const DESK_NEWS: NewsEntry = {
+  id: "2026-12-25-new-desk",
+  date: "2026-12-25",
+  title: "there's a new desk",
+  items: [
+    "tap new desk at the top of any main screen: your calendar, tasks, quests, money and mind, side by side on a computer and one at a time on a phone.",
+    "it reads your real data, but most changes still happen here. what it can't save, it says so.",
+    "nothing here moved. old app on the desk brings you straight back.",
+  ],
+};
+
 export const NEWS: NewsEntry[] = [
+  ...(LIVE_DESK_OPEN ? [DESK_NEWS] : []),
   {
     id: "2026-10-27-approvals",
     date: "2026-10-27",

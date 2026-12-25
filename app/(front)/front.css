@@ -1,0 +1,393 @@
+/* The new landing and /try.
+ *
+ * TOKENS ONLY, like every v2 sheet: no colour is spelled out here, so a scheme
+ * the visitor picks reaches both pages. Every selector starts at
+ * [data-v2-root], so nothing here can reach the old app.
+ *
+ * Type: 12, 15, 19, 24 and up, the board's own steps. No motion of its own
+ * beyond the quick 140 ms on a press.
+ */
+
+/* ------------------------------------------------------------------ shared */
+
+[data-v2-root] .front-brand {
+  color: var(--v2-signal);
+  font: 700 19px/1.2 var(--v2-display);
+  letter-spacing: 0.02em;
+  text-decoration: none;
+}
+
+[data-v2-root] .front-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 6px;
+  color: var(--v2-ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--v2-edge);
+  text-underline-offset: 4px;
+}
+
+[data-v2-root] .front-link:hover {
+  color: var(--v2-ink);
+}
+
+[data-v2-root] a.front-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* The colours control, 44 px both ways here, at every width. */
+[data-v2-root] .front-nav-end .v2-appearance-dot,
+[data-v2-root] .front-board-tools .v2-appearance-dot {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+}
+
+[data-v2-root] .front-notice {
+  color: var(--v2-ink-2);
+  font-size: 12px;
+}
+
+/* --------------------------------------------------------------- the board */
+
+[data-v2-root] .front-board {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+[data-v2-root] .front-board-bar {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--v2-edge);
+}
+
+[data-v2-root] .front-board-bar .v2-headsup {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+[data-v2-root] .front-board-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-v2-root] .front-board-tools .v2-help {
+  position: relative;
+}
+
+/* The help is the desk's. Its hints name panes that are not on this page. */
+[data-v2-root] .front-board-tools h3:has(+ .v2-help-hints),
+[data-v2-root] .front-board-tools .v2-help-hints,
+[data-v2-root] .front-board-tools .v2-help-hints + button {
+  display: none;
+}
+
+[data-v2-root] .front-panes {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+
+[data-v2-root] .front-pane {
+  min-width: 0;
+  min-height: 0;
+}
+
+[data-v2-root] .front-pane + .front-pane {
+  border-left: 1px solid var(--v2-edge);
+}
+
+/* The Mind paints its own ground and has its own padding. */
+[data-v2-root] .front-pane .v2-pane[data-pane="mind"] > .v2-pane-body {
+  padding: 0;
+}
+
+[data-v2-root] .front-halves {
+  display: none;
+}
+
+/* ------------------------------------------------------------------- /try */
+
+/* v2.css pads the root by 24 px, top and bottom, on a phone held sideways and on
+   a tablet. This page is exactly one screen tall, so there the padding pushed the
+   notice off the end and made a second thing to scroll. */
+[data-v2-root]:has(.front-try) {
+  padding: 0;
+}
+
+[data-v2-root] .front-try {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+[data-v2-root] .front-try .front-board {
+  flex: 1 1 auto;
+}
+
+[data-v2-root] .front-try-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+[data-v2-root] .front-try-name {
+  color: var(--v2-ink-2);
+  font: 600 15px/1.2 var(--v2-display);
+}
+
+[data-v2-root] .front-try .front-notice {
+  flex: none;
+  padding: 6px 14px;
+  border-top: 1px solid var(--v2-edge);
+}
+
+/* ------------------------------------------------------------- the landing */
+
+[data-v2-root] .front-page {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) 20px 32px;
+}
+
+[data-v2-root] .front-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+}
+
+[data-v2-root] .front-nav-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-v2-root] .front-hero {
+  padding: 28px 0 32px;
+}
+
+[data-v2-root] .front-hero h1 {
+  max-width: 16ch;
+  font: 700 clamp(34px, 6vw, 64px) / 1.06 var(--v2-display);
+  text-wrap: balance;
+}
+
+[data-v2-root] .front-lede {
+  max-width: 58ch;
+  margin: 16px 0 0;
+  color: var(--v2-ink-2);
+  font-size: clamp(17px, 2vw, 19px);
+  line-height: 1.55;
+}
+
+[data-v2-root] .front-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0 0;
+}
+
+[data-v2-root] .front-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 10px;
+  background: var(--v2-card-2);
+  color: var(--v2-ink);
+  font-weight: 700;
+  text-decoration: none;
+  transition: border-color var(--v2-quick) var(--v2-ease);
+}
+
+[data-v2-root] .front-button:hover {
+  border-color: var(--v2-ink-3);
+}
+
+[data-v2-root] .front-button-main {
+  border-color: var(--v2-accent);
+  background: var(--v2-accent);
+  color: var(--v2-on-accent);
+}
+
+[data-v2-root] .front-demo .front-board {
+  overflow: hidden;
+  border: 1px solid var(--v2-edge);
+  border-radius: 14px;
+}
+
+[data-v2-root] .front-demo .front-panes {
+  flex: none;
+  height: clamp(460px, 72dvh, 680px);
+}
+
+/* The room the board will take, while it is on its way. */
+[data-v2-root] .front-demo .front-board-wait {
+  height: calc(clamp(460px, 72dvh, 680px) + 64px);
+}
+
+[data-v2-root] .front-demo .front-notice {
+  margin: 10px 2px 0;
+}
+
+[data-v2-root] .front-point {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 28px;
+  margin-top: 44px;
+  padding-top: 44px;
+  border-top: 1px solid var(--v2-edge);
+}
+
+[data-v2-root] .front-point h2 {
+  font: 600 clamp(24px, 3vw, 30px) / 1.2 var(--v2-display);
+  text-wrap: balance;
+}
+
+[data-v2-root] .front-point p {
+  max-width: 58ch;
+  color: var(--v2-ink-2);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+[data-v2-root] .front-point .front-aside {
+  margin-top: 10px;
+  color: var(--v2-ink-3);
+  font-size: 15px;
+}
+
+[data-v2-root] .front-aside a {
+  display: inline-block;
+  padding: 10px 0;
+  color: var(--v2-ink-2);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+[data-v2-root] .front-close {
+  margin-top: 56px;
+  padding: 56px 0;
+  border-top: 1px solid var(--v2-edge);
+}
+
+[data-v2-root] .front-close h2 {
+  font: 700 clamp(28px, 4vw, 44px) / 1.1 var(--v2-display);
+  text-wrap: balance;
+}
+
+[data-v2-root] .front-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  padding: 20px 0;
+  border-top: 1px solid var(--v2-edge);
+  color: var(--v2-ink-3);
+  font-size: 15px;
+}
+
+/* ------------------------------------------------- a phone: one half at a time */
+
+@media (max-width: 1023.98px) {
+  [data-v2-root] .front-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-v2-root] .front-panes[data-half="mind"] [data-front-half="calendar"],
+  [data-v2-root] .front-panes[data-half="calendar"] [data-front-half="mind"] {
+    display: none;
+  }
+
+  [data-v2-root] .front-pane + .front-pane {
+    border-left: 0;
+  }
+
+  [data-v2-root] .front-halves {
+    display: flex;
+    flex: 1 1 100%;
+    gap: 8px;
+  }
+
+  [data-v2-root] .front-halves button {
+    flex: 1 1 0;
+    min-height: 44px;
+    border: 1px solid var(--v2-edge);
+    border-radius: 10px;
+    color: var(--v2-ink-2);
+    font: 600 15px/1.2 var(--v2-display);
+  }
+
+  [data-v2-root] .front-halves button[aria-pressed="true"] {
+    border-color: var(--v2-accent);
+    background: var(--v2-card-2);
+    color: var(--v2-ink);
+  }
+
+  /* The name, the way in and the two tools on one row, so the help opens
+     inside the screen; the line of the day under them. */
+  [data-v2-root] .front-try-head {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  [data-v2-root] .front-board-tools {
+    order: 1;
+  }
+
+  [data-v2-root] .front-board-bar .v2-headsup {
+    order: 2;
+    flex-basis: 100%;
+  }
+
+  [data-v2-root] .front-halves {
+    order: 3;
+  }
+
+  [data-v2-root] .front-try-head .front-link {
+    margin-left: auto;
+  }
+
+  [data-v2-root] .front-point {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 32px;
+    padding-top: 32px;
+  }
+}
+
+/* A narrow phone has no room for the page's name beside the rest: it is read,
+   and not seen. */
+@media (max-width: 479.98px) {
+  [data-v2-root] .front-try-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-v2-root] .front-button {
+    transition: none;
+  }
+}

@@ -64,7 +64,15 @@
 // Pure. No DOM, no storage, no clock, no randomness: a client reads and writes
 // the browser and hands whatever came back to parseTileSet.
 
-import { BUILT_IN_LAYOUTS, MAX_LAYOUTS, PANES, defaultArrangement, defaultTree } from "./catalog";
+import {
+  BUILT_IN_LAYOUTS,
+  LAYOUT_BASES,
+  MAX_LAYOUTS,
+  OPENING_LAYOUT,
+  PANES,
+  defaultArrangement,
+  defaultTree,
+} from "./catalog";
 import {
   EVEN_RATIO,
   flatten,
@@ -73,7 +81,9 @@ import {
   leavesOf,
   normalize,
   normalizeRatio,
+  savedPlaceOf,
   withCanonicalIds,
+  withSavedPlace,
 } from "./tree";
 import type {
   Arrangement,
@@ -93,7 +103,7 @@ import type {
  */
 export interface TileSet {
   version: 1;
-  /** The rail's order. Always holds the four built in layouts. */
+  /** The rail's order. Always holds every built in layout. */
   layouts: readonly LayoutMeta[];
   hidden: readonly LayoutId[];
   current: LayoutId;
@@ -119,7 +129,7 @@ const BUILT_IN_IDS: readonly LayoutId[] = BUILT_IN_LAYOUTS.map((meta) => meta.id
 /** Where a layout the desk does not have, or a base that is not built in, falls back to. */
 const FIRST_LAYOUT: BuiltInLayoutId = "today";
 
-/** How many layouts of the user's own fit beside the four built in. */
+/** How many layouts of the user's own fit beside the built in ones. */
 const USER_LAYOUT_ROOM = MAX_LAYOUTS - BUILT_IN_LAYOUTS.length;
 
 /** A user's layout id: `u` and a whole number from one, with no leading zero. */
@@ -159,7 +169,7 @@ export const EMPTY_TILE_SET: TileSet = Object.freeze({
   version: TILE_SET_VERSION,
   layouts: Object.freeze([...BUILT_IN_LAYOUTS]),
   hidden: Object.freeze([]),
-  current: FIRST_LAYOUT,
+  current: OPENING_LAYOUT,
   slots: Object.freeze({}),
 });
 
@@ -191,6 +201,15 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function isBuiltIn(value: unknown): value is BuiltInLayoutId {
   return typeof value === "string" && BUILT_IN_IDS.includes(value);
+}
+
+/**
+ * A base a stored layout may keep: any built in layout's id, the Mind's
+ * included while its layout is off the rail. Not the same question as
+ * `isBuiltIn`, which asks whether a layout is on this desk's rail.
+ */
+function isBase(value: unknown): value is BuiltInLayoutId {
+  return typeof value === "string" && (LAYOUT_BASES as readonly string[]).includes(value);
 }
 
 /** The n of a user's layout id `u<n>`, or null for anything else. */
@@ -668,7 +687,9 @@ function parseLastSpot(value: unknown): Record<PaneId, Spot> {
     if (typeof zone !== "string" || !ZONES.includes(zone as Zone)) continue;
     // A spot that is a tab has no divider of its own, so it carries no ratio.
     const ratio = zone === "centre" ? null : heldRatio(spot.ratio);
-    out[pane] = { beside, zone: zone as Zone, ratio };
+    // The exact place, when one was saved and reads (tree.ts, "back where it
+    // was"); a bad one is ignored and the spot kept.
+    out[pane] = withSavedPlace({ beside, zone: zone as Zone, ratio }, spot);
   }
   return out;
 }
@@ -789,12 +810,18 @@ function parseLayouts(listed: readonly unknown[]): LayoutMeta[] {
     out.push({
       id,
       title: cleanTitle(typeof stored.title === "string" ? stored.title : ""),
-      base: isBuiltIn(stored.base) ? stored.base : FIRST_LAYOUT,
+      base: isBase(stored.base) ? stored.base : FIRST_LAYOUT,
     });
   }
-  for (const meta of BUILT_IN_LAYOUTS) {
-    if (!seen.has(meta.id)) out.push(meta);
-  }
+  // A built in layout the stored desk did not have joins it. The catalog's
+  // first (the Mind, on a desk saved before its layout was on) leads the rail,
+  // as it does on a new desk; any other goes at the end. The layout the desk
+  // had open stays open, so a saved desk still opens where it was.
+  BUILT_IN_LAYOUTS.forEach((meta, index) => {
+    if (seen.has(meta.id)) return;
+    if (index === 0) out.unshift(meta);
+    else out.push(meta);
+  });
   return out;
 }
 
@@ -870,7 +897,7 @@ function plainArrangement(arrangement: Arrangement): unknown {
   for (const pane of KNOWN_PANES) {
     if (!own(arrangement.lastSpot, pane)) continue;
     const spot = arrangement.lastSpot[pane];
-    lastSpot[pane] = { beside: spot.beside, zone: spot.zone, ratio: spot.ratio };
+    lastSpot[pane] = { beside: spot.beside, zone: spot.zone, ratio: spot.ratio, ...savedPlaceOf(spot) };
   }
   const options: Record<string, unknown> = {};
   for (const spec of PANES) {

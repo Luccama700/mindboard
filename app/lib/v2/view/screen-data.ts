@@ -3,7 +3,7 @@
 // Pure types only. The screen codes against this and never against a source.
 
 import type { CalEvent } from "@/app/lib/v2/calendar/types";
-import type { Ask, DateKey, FeedStatus, Instant, LaneKey, PlanInput } from "../types";
+import type { Ask, Candidate, DateKey, FeedStatus, Instant, LaneKey, PlanInput } from "../types";
 
 /** A lane as the screen shows it. Per-user data, never hard-coded. */
 export interface ScreenLane {
@@ -21,6 +21,16 @@ export interface ScreenLane {
 export interface TaskTag {
   label: string;
   color: string;
+}
+
+/**
+ * An open task that already has an hour on the planned day. The planner is never
+ * offered it (it would book the work twice), so it is no candidate, and it is
+ * still an open task: every count and every list of open tasks has it.
+ */
+export interface PlacedTask extends Candidate {
+  /** When its hour is over. Still open after that, it is past its date. */
+  until: Instant;
 }
 
 /**
@@ -73,17 +83,33 @@ export interface CalendarScreenData {
   nextWeek: DateKey | null;
   /** The Monday of the week that holds today, when it is not the week shown and is covered. */
   thisWeek: DateKey | null;
+  /**
+   * `now` was read off the real clock, so the screen keeps it running (the now
+   * line moves every minute without a reload). Left out for the sample, whose
+   * clock is fixed on purpose and runs only under `?now=live`.
+   */
+  liveClock?: boolean;
 }
 
 export interface TodayScreenData {
   /** A real planner input. The screen shows `planDay(input)`, never a hand-written plan. */
   input: PlanInput;
+  /** The open tasks already on the day's line by their own time. Absent for a source that cannot say. */
+  placed?: readonly PlacedTask[];
   lanes: ScreenLane[];
   feeds: FeedStatus[];
   feedLabels: Record<string, string>;
   openAsks: Ask[];
   /** Candidate id to its group's name and colour. Empty when the source has no groups. */
   tags: Record<string, TaskTag>;
+  /**
+   * The group of every task the source read, by the task's id, and of the
+   * calendar event a task was pushed to, by the event's id. Candidate or not,
+   * and whether or not its group can be drawn as a tag. Never shown: it is how
+   * room view and the Mind's focus know whose a thing is. Absent when the source
+   * cannot say; the tags are then all there is.
+   */
+  groupIds?: Readonly<Record<string, string>>;
   /** One plain sentence saying what this data is and whether taps are saved, or null. */
   notice: string | null;
   /**
@@ -95,4 +121,6 @@ export interface TodayScreenData {
    * events, and a week of empty columns would read as seven free days.
    */
   calendar: CalendarScreenData | null;
+  /** As on `CalendarScreenData`: `input.now` is the real clock, so the day's clock label runs. */
+  liveClock?: boolean;
 }

@@ -42,9 +42,10 @@ export function useQuestsView(span: QuestSpan): QuestsView | null {
   );
 }
 
-/** The desk's one sentence for a source that cannot speak about quests. */
+/** The desk's one sentence for a source that cannot speak about quests, or could not read them. */
 export function NoQuests() {
-  return <p className="v2-pane-note">{DESK_COPY.noQuests}</p>;
+  const trouble = useDeskData().trouble?.tasks;
+  return <p className="v2-pane-note">{trouble ?? DESK_COPY.noQuests}</p>;
 }
 
 /** One sentence in place of a list that has nothing in it. */

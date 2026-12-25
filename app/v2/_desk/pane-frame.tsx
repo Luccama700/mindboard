@@ -18,8 +18,10 @@ import {
 } from "@/app/lib/v2/tiles";
 import { DESK_COPY, deskLine } from "@/app/lib/v2/view/desk";
 import { InFrame } from "./in-frame";
+import { PaneLinks } from "./old-page-links";
 import { PaneBox } from "./pane-box";
-import { PaneMenu, type PaneMenuItem } from "./pane-menu";
+import { useMindUndoStep } from "../_components/mind/context";
+import { PaneMenu, type PaneMenuItem, type PaneOwnItem } from "./pane-menu";
 import { paneBody } from "./pane-registry";
 
 /** The classes that are tiled, and drawn from `cssLayout`. Compact never is. */
@@ -284,6 +286,13 @@ export function PaneFrame({
   const maximizedNow = frame.maximized.some((held) => held === pressedIn);
   const panel = cls !== null && frame.panelIn.includes(cls);
 
+  // What the pane offers for itself: the Mind's Undo, by the step it takes back.
+  const undoStep = useMindUndoStep();
+  const ownItems = (): PaneOwnItem[] => {
+    const step = pane.id === "mind" ? undoStep() : null;
+    return step === null ? [] : [{ id: "mind-undo", group: "own", label: step.label, run: step.run }];
+  };
+
   const onDoubleClick = (event: MouseEvent<HTMLElement>) => {
     if ((event.target as Element).closest('button, [role="menu"]') !== null) return;
     const header = event.currentTarget;
@@ -331,7 +340,7 @@ export function PaneFrame({
             title={pane.title}
             target={menuTarget(cls, frame)}
             desk={desk}
-            itemsFor={(on) => actions.menuItems(on, pane.id)}
+            itemsFor={(on) => [...ownItems(), ...actions.menuItems(on, pane.id)]}
             onPick={(on, item, button) => actions.onMenu(on, pane.id, item, button)}
           />
           {frame.soloClose.length > 0 && (
@@ -359,7 +368,7 @@ export function PaneFrame({
           />
         </span>
       </header>
-      <PaneBox paneId={pane.id} labelledBy={titleId}>
+      <PaneBox paneId={pane.id} labelledBy={titleId} foot={<PaneLinks pane={pane.id} title={pane.title} />}>
         {/* The body is in a frame: its headings start at h3, under this h2. */}
         <InFrame.Provider value={true}>{createElement(paneBody(pane.id), { options })}</InFrame.Provider>
       </PaneBox>

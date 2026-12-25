@@ -1127,7 +1127,8 @@ describe("past their date", () => {
   test("lists the most recently overdue first, with the date it was for", () => {
     const view = buildTodayView(input({ candidates: overdue }));
     expect(view.pastDue).toEqual([
-      { id: "t-new", ...titled("Newest"), identity: null, date: "15 April" },
+      // Its time went by today, so it does not read as a day gone by.
+      { id: "t-new", ...titled("Newest"), identity: null, date: "Today at 08:00" },
       {
         id: "t-mid",
         ...titled("Middle"),

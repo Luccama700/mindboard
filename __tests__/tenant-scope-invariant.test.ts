@@ -488,6 +488,7 @@ describe("tenant-scope invariant (static)", () => {
       "app/actions/inventory-icon.ts",
       "app/actions/inventory.ts",
       "app/actions/mcp-token.ts",
+      "app/actions/mind.ts",
       "app/actions/mindspace-import.ts",
       "app/actions/mindspace.ts",
       "app/actions/oauth-grants.ts",
@@ -508,6 +509,8 @@ describe("tenant-scope invariant (static)", () => {
       "app/lib/mindspace/read.ts",
       "app/lib/mindspace/share-bar.ts",
       "app/lib/people/suggest-groups.ts",
+      // Makes the client and reads no table: the session check of the v2 desk.
+      "app/lib/v2/viewer.ts",
     ]);
   });
 

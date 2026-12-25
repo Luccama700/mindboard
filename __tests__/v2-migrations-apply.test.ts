@@ -143,6 +143,22 @@ async function clone(from: Db): Promise<Db> {
   return db;
 }
 
+// Each PGlite instance holds a whole Postgres in WebAssembly memory, which is
+// never given back while it is open (a few hundred MB each once migrated).
+// The file opens over 30 of them, so holding every one until the file ends
+// grew one worker past 5 GB. Every block closes what it opened when it ends.
+function closeWhatThisBlockOpens() {
+  let from = 0;
+  beforeAll(() => {
+    from = opened.length;
+  });
+  afterAll(async () => {
+    for (const db of opened.splice(from)) {
+      if (!db.closed) await db.close();
+    }
+  });
+}
+
 afterAll(async () => {
   for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
   for (const db of opened) {
@@ -154,6 +170,7 @@ afterAll(async () => {
 // 1. The stubs
 // ---------------------------------------------------------------------------
 describe("platform stubs", () => {
+  closeWhatThisBlockOpens();
   let db: Db;
   beforeAll(async () => {
     db = await open();
@@ -221,6 +238,7 @@ describe("platform stubs", () => {
 // The harness's own contract: listing, ranges, skips, failure reporting
 // ---------------------------------------------------------------------------
 describe("listMigrations and applyMigrations options", () => {
+  closeWhatThisBlockOpens();
   it("lists the real migrations in order and ignores anything that is not a numbered .sql file", () => {
     const names = listMigrations();
     expect(names[0]).toBe("0001_init.sql");
@@ -260,6 +278,7 @@ describe("listMigrations and applyMigrations options", () => {
 // 5. A failing migration is named
 // ---------------------------------------------------------------------------
 describe("a failing migration", () => {
+  closeWhatThisBlockOpens();
   it("is reported by file name with Postgres's message, undone as a whole, and stops the run", async () => {
     const dir = tmpDir("broken");
     fs.writeFileSync(path.join(dir, "0001_ok.sql"), "create table public.kept (id int);");
@@ -304,6 +323,7 @@ describe("a failing migration", () => {
 // 2 and 4. The whole chain on an empty database, and what it leaves behind
 // ---------------------------------------------------------------------------
 describe("every migration on an empty database", () => {
+  closeWhatThisBlockOpens();
   let db: Db;
   let applied: string[] & { neutralised?: { file: string; statement: string; reason: string }[] };
   beforeAll(async () => {
@@ -365,6 +385,7 @@ describe("every migration on an empty database", () => {
 });
 
 describe("anon's privileges, before and after 0065", () => {
+  closeWhatThisBlockOpens();
   it("holds privileges on public tables up to 0064 (the stub is realistic) and none after 0065", async () => {
     const db = await open();
     await applyMigrations(db, { upTo: "0064" });
@@ -400,6 +421,7 @@ describe("anon's privileges, before and after 0065", () => {
 // 3. The security release over rows that already exist
 // ---------------------------------------------------------------------------
 describe("0056 to 0065 over existing data", () => {
+  closeWhatThisBlockOpens();
   let base: Db; // 0001..0055 applied, two tenants loaded
   let db: Db; // the same, with 0056..0065 applied on top
   let before: Record<string, number>;
@@ -624,6 +646,7 @@ describe("0056 to 0065 over existing data", () => {
 // Neutralising is exact: one named statement in one named file, and nothing else
 // ---------------------------------------------------------------------------
 describe("neutralised statements", () => {
+  closeWhatThisBlockOpens();
   it("does not touch the same statement in any other file", async () => {
     const dir = tmpDir("other-ext");
     fs.writeFileSync(path.join(dir, "0001_ext.sql"), "create extension if not exists pg_cron with schema pg_catalog;\n");
@@ -685,6 +708,7 @@ function writeExport(dir: string, opts: { misfiled?: boolean } = {}) {
 }
 
 describe("rehearsal command line", () => {
+  closeWhatThisBlockOpens();
   it("loads the export after the applied migrations, fills left-out secrets, applies the rest, and prints counts but no rows", async () => {
     const dir = tmpDir("export-ok");
     writeExport(dir);
@@ -757,6 +781,7 @@ describe("rehearsal command line", () => {
 // 6, continued. An error from real data never carries a value from it.
 // ---------------------------------------------------------------------------
 describe("errors from loading real data", () => {
+  closeWhatThisBlockOpens();
   const TASK = "11111111-0000-4000-8000-0000000000a1";
   const OTHER = "11111111-0000-4000-8000-0000000000a2";
   let base55: Db;
@@ -834,6 +859,7 @@ describe("errors from loading real data", () => {
   });
 
   describe("describeError", () => {
+    closeWhatThisBlockOpens();
     const quoted = [
       { code: "22003", message: 'value "99999999999" is out of range for type integer' },
       { code: "22003", message: '"1e999" is out of range for type double precision' },
@@ -877,6 +903,7 @@ describe("errors from loading real data", () => {
 // Catalog fingerprints, for comparing the files with production
 // ---------------------------------------------------------------------------
 describe("catalog mode", () => {
+  closeWhatThisBlockOpens();
   it("runs the agreed queries, with one cast on the constraints query because the dispatched text does not run", async () => {
     // Policies: verbatim.
     expect(CATALOG_POLICIES_SQL).toBe(
@@ -1032,6 +1059,7 @@ async function publicStructure(db: Db) {
 }
 
 describe("0066 and 0067, the v2 engine", () => {
+  closeWhatThisBlockOpens();
   let seeded55: Db; // 0001..0055 with the two tenants loaded
   let after65: Db; // ... and 0056..0065
   let with66: Db; // ... and 0066
@@ -1108,6 +1136,7 @@ describe("0066 and 0067, the v2 engine", () => {
 
   // ---- 3 ------------------------------------------------------------------
   describe("security shape of the nine tables, under real role switches", () => {
+    closeWhatThisBlockOpens();
     let sec: Db;
     beforeAll(async () => {
       sec = await clone(with66);
@@ -1186,6 +1215,7 @@ describe("0066 and 0067, the v2 engine", () => {
 
   // ---- 4 ------------------------------------------------------------------
   describe("v2_replace_planned_blocks", () => {
+    closeWhatThisBlockOpens();
     const D1 = day(12);
     const D2 = day(13);
     let fn: Db;
@@ -1320,6 +1350,7 @@ describe("0066 and 0067, the v2 engine", () => {
 
   // ---- 5 ------------------------------------------------------------------
   describe("database facts the engine relies on", () => {
+    closeWhatThisBlockOpens();
     let facts: Db;
     beforeAll(async () => {
       facts = await clone(with66);
@@ -1394,6 +1425,7 @@ describe("0066 and 0067, the v2 engine", () => {
 
   // ---- 6 ------------------------------------------------------------------
   describe("0067, the tick schedule", () => {
+    closeWhatThisBlockOpens();
     const tickJobs = (db: Db) =>
       rows<{ jobname: string; schedule: string; command: string }>(db, "select jobname, schedule, command from cron.job where jobname = 'mindboard-v2-tick'");
     const requests = (db: Db) =>

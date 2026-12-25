@@ -91,6 +91,12 @@ export async function buildFinanceForecast(params: {
   days: number;
   dailySpendEstimate: number | null;
   timeZone?: string | null;
+  /**
+   * Told what could not be read, once per kind: "rows" for any of the queries,
+   * "shifts" for an income calendar. Without it a failed read counts as empty,
+   * as it always has; a caller that shows the numbers has to be able to say so.
+   */
+  onTrouble?: (what: "rows" | "shifts") => void;
 }): Promise<FinanceForecast> {
   const { supabase, userId, today, dailySpendEstimate } = params;
   const timeZone = params.timeZone ?? null;
@@ -163,6 +169,21 @@ export async function buildFinanceForecast(params: {
       .maybeSingle(),
   ]);
 
+  if (
+    [
+      accountsRes,
+      expensesRes,
+      incomeRes,
+      historyRes,
+      overridesRes,
+      inventoryRes,
+      usagesRes,
+      shoppingSettingsRes,
+    ].some((res) => res.error)
+  ) {
+    params.onTrouble?.("rows");
+  }
+
   const accounts = (accountsRes.data ?? []) as {
     balance: number;
     currency: string;
@@ -214,6 +235,7 @@ export async function buildFinanceForecast(params: {
     zonedWallTimeToUtcMs(addDaysKey(endKey, 1), 0, 0, timeZone),
   );
   const hoursBySource: Record<string, Record<string, number>> = {};
+  let shiftsUnread = false;
   await Promise.all(
     incomeSources
       // Fixed-monthly sources pay a set amount on a day-of-month — no shifts,
@@ -229,9 +251,11 @@ export async function buildFinanceForecast(params: {
           })
           .catch(() => {
             hoursBySource[source.id] = {};
+            shiftsUnread = true;
           }),
       ),
   );
+  if (shiftsUnread) params.onTrouble?.("shifts");
 
   const incomeByDate = computeIncomeByDate(incomeSources, hoursBySource, {
     start: addDaysKey(today, 1),
