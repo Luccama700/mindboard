@@ -23,9 +23,9 @@ export const OFFLINE_COPY = {
 } as const;
 
 /**
- * The top of the phone: one card with the next thing, then one quiet line with
- * what waits and how fresh things are (the heads-up line's own parts, which
- * phone.css hides here so nothing is said twice). A press on the card opens the
+ * The top of the phone: one card with the next thing, then what waits (the
+ * heads-up line's own parts, which phone.css hides here so nothing is said
+ * twice). It scrolls with the pane (top-scroll.ts). A press on the card opens the
  * day; what waits opens its pane when some layout has it.
  *
  * It says, and changes nothing: there is no Start or Done here, because the
@@ -85,11 +85,8 @@ export function NextCard({ set, onSpot }: { set: TileSet; onSpot(spot: PhoneSpot
   const parts = headsUpParts(line).filter(
     (part) => part.key !== "clock" && part.key !== "next",
   );
-  // What waits can be pressed. How fresh things are is only read: the panes it
-  // names are one press away in the bottom bar.
-  const isFresh = (part: { key: string }) => part.key === "vault" || part.key === "calendar";
-  const waits = parts.filter((part) => !isFresh(part));
-  const fresh = parts.filter(isFresh);
+  // Only what waits, which can be pressed. How fresh things are is under More.
+  const waits = parts.filter((part) => part.key !== "vault" && part.key !== "calendar");
 
   const body = (
     <>
@@ -150,7 +147,6 @@ export function NextCard({ set, onSpot }: { set: TileSet; onSpot(spot: PhoneSpot
             </button>
           );
         })}
-        <p className="v2-next-fresh">{fresh.map((part) => part.text).join(" ")}</p>
       </div>
     </section>
   );

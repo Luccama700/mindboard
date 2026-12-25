@@ -65,6 +65,31 @@
     display: none;
   }
 
+  /* The top scrolls with the pane (top-scroll.ts): the workspace starts under
+     the bar, and every pane's content starts below the top. */
+  [data-v2-root] .v2-desk > .v2-desk-work {
+    margin-top: calc(-1 * var(--v2-top-h, 0px));
+  }
+
+  /* A block and not padding: what sticks to the pane's top (the Mind's bar)
+     sticks below its padding, which put the bar in the middle of the screen. */
+  [data-v2-root] .v2-desk .v2-desk-work .v2-pane-body::before {
+    content: "";
+    display: block;
+    height: var(--v2-top-h, 0px);
+  }
+
+  /* The Mind's bar stays on screen for its Undo. With nothing to undo it
+     scrolls away with the rest. */
+  [data-v2-root] .v2-desk .v2-mind-bar:has([data-mind-undo][aria-disabled="true"]) {
+    position: static;
+  }
+
+  [data-v2-root] .v2-desk > .v2-desk-notes-compact {
+    position: relative;
+    z-index: 5;
+  }
+
   /* The bars and their lists over the pane: a pane's own sticky bar is at 3. */
   [data-v2-root] .v2-desk > .v2-desk-top {
     z-index: 12;
@@ -197,11 +222,6 @@
     text-align: left;
     text-decoration: underline dotted var(--v2-ink-3);
     text-underline-offset: 3px;
-  }
-
-  [data-v2-root] .v2-next-fresh {
-    flex: 1 1 110px;
-    margin: 0;
   }
 
   [data-v2-root] .v2-next-offline {
@@ -432,6 +452,19 @@
 
   [data-v2-root] .v2-phone-acts button {
     color: var(--v2-ink-2);
+  }
+
+  [data-v2-root] .v2-phone-about {
+    margin-top: 6px;
+    padding-bottom: 6px;
+    border-top: 1px solid var(--v2-edge);
+  }
+
+  [data-v2-root] .v2-phone-about .v2-zone-note a {
+    display: flex;
+    padding: 0;
+    font: inherit;
+    text-decoration: underline;
   }
 }
 
