@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 
+import { bigScreen } from "./fit";
+
 // On a phone the top of the desk (what went wrong, the next card) stood still
 // over the pane and took a third of the screen. Now it scrolls with the pane,
 // as if it were the pane's first lines.
@@ -36,9 +38,8 @@ export function useTopScroll(): void {
     const measure = () => {
       // The three moves stand between the top and the pane while they are open,
       // and what is typed has the screen to itself: the top is then as it was.
-      const phone = !window.matchMedia("(min-width: 1024px)").matches;
       const moves = root.querySelector<HTMLElement>(":scope > .v2-moves");
-      const free = phone && (moves === null || moves.offsetHeight === 0);
+      const free = !bigScreen() && (moves === null || moves.offsetHeight === 0);
       height = free ? parts.reduce((sum, part) => sum + part.offsetHeight, 0) : 0;
       if (height === 0) root.style.removeProperty("--v2-top-h");
       else root.style.setProperty("--v2-top-h", `${height}px`);

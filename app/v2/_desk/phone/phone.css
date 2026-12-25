@@ -71,8 +71,12 @@
     margin-top: calc(-1 * var(--v2-top-h, 0px));
   }
 
-  [data-v2-root] .v2-desk .v2-desk-work .v2-pane-body {
-    padding-top: calc(16px + var(--v2-top-h, 0px));
+  /* A block and not padding: what sticks to the pane's top (the Mind's bar)
+     sticks below its padding, which put the bar in the middle of the screen. */
+  [data-v2-root] .v2-desk .v2-desk-work .v2-pane-body::before {
+    content: "";
+    display: block;
+    height: var(--v2-top-h, 0px);
   }
 
   [data-v2-root] .v2-desk > .v2-desk-notes-compact {
