@@ -36,6 +36,7 @@ import {
 import { mindAccount } from "./account";
 import type { MindConcern, MindIdea, MindScreenData } from "@/app/lib/v2/mind/types";
 import type { Instant } from "@/app/lib/v2/types";
+import type { Clocks } from "@/app/lib/v2/view/zone";
 
 /** The signed in person, and the client that carries their session. */
 export interface LiveMindReader {
@@ -129,7 +130,7 @@ async function askFailed(reader: LiveMindReader): Promise<boolean> {
 async function readVault(
   reader: LiveMindReader,
   now: Instant,
-  timeZone: string,
+  { here: timeZone, account }: Clocks,
   limits: LiveMindLimits,
 ): Promise<VaultPart> {
   try {
@@ -149,7 +150,7 @@ async function readVault(
       .map((place) => concernFrom(place, texts.get(place.path) ?? null, now, timeZone))
       .filter((concern): concern is MindConcern => concern !== null);
     const ideas = thoughts
-      .map((path) => ideaFrom(path, texts.get(path) ?? null, timeZone))
+      .map((path) => ideaFrom(path, texts.get(path) ?? null, timeZone, account))
       .filter((idea): idea is MindIdea => idea !== null);
     return {
       vaultReadAt: zonedIso(Date.parse(now), timeZone),
@@ -172,11 +173,11 @@ async function readVault(
 export async function loadLiveMind(
   reader: LiveMindReader,
   now: Instant,
-  timeZone: string,
+  clocks: Clocks,
   rows: LiveMindRows = { groups: null, tasks: null },
   limits: LiveMindLimits = {},
 ): Promise<{ mind: MindScreenData; notes: string[] }> {
-  const { note, ...vault } = await readVault(reader, now, timeZone, limits);
+  const { note, ...vault } = await readVault(reader, now, clocks, limits);
   const unread = rows.groups === null || rows.tasks === null;
   const parts = {
     ...vault,

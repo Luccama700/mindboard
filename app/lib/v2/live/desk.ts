@@ -93,7 +93,7 @@ export async function loadLiveDesk(
   const [settings, stored, groups] = await Promise.all([reading.settings, reading.rules, reading.groups]);
 
   const groupRows = valueOr(groups, []);
-  const { planner, document, zoneChosen, accountZone } = liveRules(
+  const { planner, document, zoneChosen, accountZone, taskZone } = liveRules(
     valueOr(settings, null),
     valueOr(stored, null),
     groupRows,
@@ -123,13 +123,15 @@ export async function loadLiveDesk(
         loadLiveMind(
           viewer,
           at,
-          zone,
+          { here: zone, account: taskZone },
           { groups: groups.ok ? groups.value : null, tasks: read.ok ? read.value : null },
           VAULT_LIMITS,
         ),
       ),
     ),
-    part("old app", at, limits.rows, () => loadOldAppParts(viewer.client, viewer.userId, date)),
+    part("old app", at, limits.rows, () =>
+      loadOldAppParts(viewer.client, viewer.userId, date, { here: zone, account: taskZone }),
+    ),
   ]);
 
   const events = calendar.ok ? calendar.value.events : [];
@@ -139,6 +141,7 @@ export async function loadLiveDesk(
     {
       userId: viewer.userId,
       planner,
+      taskZone,
       document,
       tasks: taskRows,
       groups: groupRows,
@@ -184,7 +187,9 @@ export async function loadLiveDesk(
     ],
     feedLabels: { ...day.feedLabels, ...LIVE_COPY.feeds },
     notice: LIVE_COPY.notice.replace("{time}", clockLabel(at, zone)),
-    calendar: calendar.ok ? withTimedTasks(calendarScreen(ask, events, groupRows), taskRows, events) : null,
+    calendar: calendar.ok
+      ? withTimedTasks(calendarScreen(ask, events, groupRows), taskRows, events, taskZone)
+      : null,
     liveClock: true,
   };
 

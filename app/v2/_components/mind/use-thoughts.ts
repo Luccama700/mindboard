@@ -85,6 +85,8 @@ export function useThoughts(source: MindScreenData): Thoughts {
   const [state, setState] = useState<ThoughtState>(null);
   /** On their way, or written: a second press never makes a second note. */
   const sent = useRef(new Set<string>());
+  /** When each was first tried: a try whose answer was lost may have landed, and the next one must be known as the same thought. */
+  const tried = useRef(new Map<string, string>());
   const write = useCallback(
     async (ideas: ReadonlyArray<{ id: string; text: string }>) => {
       if (!live) return;
@@ -92,9 +94,11 @@ export function useThoughts(source: MindScreenData): Thoughts {
         if (sent.current.has(id)) continue;
         sent.current.add(id);
         setState("saving");
+        const first = tried.current.get(id) ?? new Date().toISOString();
+        tried.current.set(id, first);
         let result: PutDownResult;
         try {
-          result = await putThoughtDown(text, account);
+          result = await putThoughtDown(text, account, first);
         } catch {
           result = { ok: false, why: "failed" };
         }

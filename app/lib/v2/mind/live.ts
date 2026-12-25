@@ -179,12 +179,21 @@ export function ideaPaths(paths: readonly string[]): string[] {
   return paths.filter((path) => IDEA_PATH.test(path)).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 }
 
-/** One of them, from its path and its text when that was read. Null when it is somebody else's note. */
-export function ideaFrom(path: string, markdown: string | null, timeZone: string): MindIdea | null {
+/**
+ * One of them, from its path and its text when that was read. Null when it is
+ * somebody else's note. The clock in the name is the account's own
+ * (app/lib/mcp/brain.ts), whatever zone the desk is read in.
+ */
+export function ideaFrom(
+  path: string,
+  markdown: string | null,
+  timeZone: string,
+  accountZone: string = timeZone,
+): MindIdea | null {
   const match = IDEA_PATH.exec(path);
   if (match === null) return null;
   const [, day, hour, minute, words] = match;
-  const capturedAt = zonedIso(zonedWallTimeToUtcMs(day, Number(hour), Number(minute), timeZone), timeZone);
+  const capturedAt = zonedIso(zonedWallTimeToUtcMs(day, Number(hour), Number(minute), accountZone), timeZone);
   if (markdown === null) return { path, text: words, capturedAt };
   const { frontmatter, body } = parseFrontmatter(markdown);
   if (frontmatter.source !== IDEA_SOURCE) return null;

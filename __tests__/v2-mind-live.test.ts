@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { steadyZone } from "@/app/lib/v2/view/zone";
 import { sanitizeCaptureTitle, captureFilePath, validateCapture } from "@/app/lib/mcp/capture";
 import { boardFor, reconcile } from "@/app/lib/v2/mind/arrange";
 import {
@@ -123,6 +124,8 @@ describe("thoughts", () => {
     const read = ideaFrom(path, '---\ntype: capture\nsource: "board"\n---\n\nTry the blue glaze over the slip\n', ZONE);
     expect(read).toEqual({ path, text: "Try the blue glaze over the slip", capturedAt: "2026-04-15T09:30:00-07:00" });
     expect(ideaFrom(path, null, ZONE)?.text).toBe("Try the blue glaze");
+    // Read in another country it is the same moment, told on the clock there.
+    expect(ideaFrom(path, null, "America/Sao_Paulo", ZONE)?.capturedAt).toBe("2026-04-15T13:30:00-03:00");
     expect(ideaFrom(path, '---\nsource: "a phone"\n---\nx', ZONE)).toBeNull();
   });
 });
@@ -289,7 +292,7 @@ describe("loadLiveMind", () => {
   };
   const load = async (userId = "user-1", limits = {}, given: Parameters<typeof import("@/app/lib/v2/live/mind").loadLiveMind>[3] = rows) => {
     const { loadLiveMind } = await import("@/app/lib/v2/live/mind");
-    return loadLiveMind({ userId, client }, NOW, ZONE, given, limits);
+    return loadLiveMind({ userId, client }, NOW, { here: ZONE, account: ZONE }, given, limits);
   };
   beforeEach(() => {
     vault.credentials.mockReset().mockResolvedValue({ repo: "someone/secret-repo", branch: "main", token: "tok-123" });
@@ -314,6 +317,20 @@ describe("loadLiveMind", () => {
     for (const secret of ["tok-123", "secret-repo", "secret body", "Diary", "user-1"]) expect(sent).not.toContain(secret);
     const { mind: other } = await load("user-2");
     expect(other.account).not.toBe(mind.account);
+  });
+
+  test("a thought's name is a time on the account's clock, wherever the desk is read", async () => {
+    const path = "Inbox/2028-01-12 2230 Thought - Try the blue glaze.md";
+    vault.open.mockResolvedValue({ paths: [path], read: async () => null });
+    const { loadLiveMind } = await import("@/app/lib/v2/live/mind");
+    const { mind } = await loadLiveMind(
+      { userId: "user-1", client },
+      "2028-01-13T03:00:00-03:00",
+      { here: "America/Sao_Paulo", account: steadyZone("America/Vancouver") },
+      rows,
+    );
+    expect(mind.ideas.map((idea) => idea.capturedAt)).toEqual(["2028-01-13T02:30:00-03:00"]);
+    expect(mind.vaultReadAt).toBe("2028-01-13T03:00:00-03:00");
   });
 
   test("not connected, not answering and too slow each leave the groups on the desk", async () => {

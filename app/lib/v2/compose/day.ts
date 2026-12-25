@@ -199,8 +199,10 @@ function tagsFor(
 /** Everything one day is composed from, as whoever read it hands it over. */
 export interface DayParts {
   userId: string;
-  /** Built in the account's own zone: everything below reads this one clock. */
+  /** In the zone the day is read in: everything below is told on this one clock. */
   planner: PlannerRules;
+  /** The zone the tasks' own times were written in, when it is not the planner's. */
+  taskZone?: string;
   document: RulesDocument;
   tasks: EngineTaskRow[];
   groups: readonly TaggedGroup[];
@@ -226,6 +228,7 @@ export type ComposedDay = Pick<
 export function composeDay(parts: DayParts, at: Instant, date: DateKey): ComposedDay {
   const { userId, planner, document, tasks, groups, events, capCalendarIds } = parts;
   const zone = planner.timeZone;
+  const taskZone = parts.taskZone ?? zone;
   const bounds = dayBounds(date, planner);
 
   const fixed = toFixedEvents(
@@ -233,6 +236,7 @@ export function composeDay(parts: DayParts, at: Instant, date: DateKey): Compose
     tasks,
     capCalendarIds,
     zone,
+    taskZone,
   ).filter((event) => onFixedDay(event, bounds));
 
   // A task that already has a slot today is on the day once, as a fixed event.
@@ -245,7 +249,7 @@ export function composeDay(parts: DayParts, at: Instant, date: DateKey): Compose
     if (id !== null) slots.set(id, event);
   }
   const user: EngineUser = { userId, timeZone: zone, rules: document };
-  const open = tasksToCandidates(tasks, user, new Set<string>());
+  const open = tasksToCandidates(tasks, user, new Set<string>(), taskZone);
   const candidates = open.filter((candidate) => !slots.has(candidate.id));
   const placed = open.flatMap((task): PlacedTask[] => {
     const slot = slots.get(task.id);

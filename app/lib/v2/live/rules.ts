@@ -9,6 +9,11 @@
 // Then the old app's setting, the one place it is chosen by hand, and only then
 // a stored rule's.
 //
+// A STORED TIME IS IN THE ACCOUNT'S ZONE, whatever this desk is read on. The old
+// app writes "15:00" and means its own zone by it (UTC when none was chosen),
+// and that is what it sends to Google. So `taskZone` reads those times, and the
+// planner's zone only shows them.
+//
 // Pure.
 
 import { safeTimeZone } from "@/app/_components/date-utils";
@@ -30,6 +35,11 @@ export interface LiveRules {
   zoneChosen: boolean;
   /** The account's own zone, whatever this desk is read on. Null when it could not be read. */
   accountZone: string | null;
+  /**
+   * The zone to read the account's stored times in. The account's own; when the
+   * settings could not be read, a stored rule's or, failing that, the desk's.
+   */
+  taskZone: string;
 }
 
 /** A lights out earlier than this belongs to the day before (types.ts). */
@@ -75,7 +85,11 @@ export function liveRules(
   const chosen = safeTimeZone(settings?.timezone);
   // The device is where the person is; the account's zone is where they last
   // said they were (view/zone.ts).
-  const zone = device ?? chosen ?? safeTimeZone(stored?.planner.timeZone) ?? "UTC";
+  const ruled = safeTimeZone(stored?.planner.timeZone);
+  const zone = device ?? chosen ?? ruled ?? "UTC";
+  // With no zone of its own an account is on UTC to the old app (the push to
+  // Google, the names of its notes, the agents), and is told so here.
+  const accountZone = settings === null ? null : (chosen ?? "UTC");
   const document: RulesDocument = stored ?? {
     planner: wakingHours(settings),
     lanes: lanesFromGroups(groups),
@@ -85,6 +99,7 @@ export function liveRules(
     planner: parseRules({ ...document.planner, timeZone: steadyZone(zone) }),
     document,
     zoneChosen: device !== null || zone !== "UTC",
-    accountZone: chosen,
+    accountZone,
+    taskZone: steadyZone(accountZone ?? ruled ?? zone),
   };
 }

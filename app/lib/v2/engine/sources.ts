@@ -196,19 +196,29 @@ function taskOnDay(
  * `groupIds` holds the task's group, the kind follows the lane, and a date is a
  * real deadline only in a lane whose `hardDates` says so (a dated chore in a
  * soft lane must not reserve a deadline session).
+ *
+ * `taskZone` is the zone a due TIME was written in, when that is not the zone
+ * the day is read in (a desk opened abroad). A date with no time is a calendar
+ * day and never moves: it closes at the end of that day where the person is.
  */
 export function tasksToCandidates(
   rows: EngineTaskRow[],
   user: EngineUser,
   touchedTaskIds: Set<string>,
+  taskZone: string = user.timeZone,
 ): Candidate[] {
   const zone = user.timeZone;
   const out: Candidate[] = [];
   for (const row of rows) {
     if (!isOpen(row.status)) continue;
     const lane = laneOfGroup(row.group_id, user.rules.lanes);
-    const time = wallParts(row.due_time) ?? END_OF_DAY;
-    const due = row.due_date === null ? null : localIso(row.due_date, time.hour, time.minute, zone);
+    const time = wallParts(row.due_time);
+    const due =
+      row.due_date === null
+        ? null
+        : time === null
+          ? localIso(row.due_date, END_OF_DAY.hour, END_OF_DAY.minute, zone)
+          : zonedIso(zonedWallTimeToUtcMs(row.due_date, time.hour, time.minute, taskZone), zone);
     out.push({
       id: row.id,
       title: titleOf(row.title),
@@ -235,12 +245,14 @@ export function tasksToCandidates(
  *
  * `timeZone` is an argument because two of those conversions need one: an
  * all-day event's bounds, and a task's start from a date and a wall time.
+ * `taskZone` is the zone that wall time was written in, when it is another one.
  */
 export function toFixedEvents(
   events: EngineCalendarEvent[],
   timedTasks: EngineTaskRow[],
   capCalendarIds: Set<string>,
   timeZone: string,
+  taskZone: string = timeZone,
 ): FixedEvent[] {
   const out: FixedEvent[] = [];
 
@@ -312,7 +324,7 @@ export function toFixedEvents(
     const time = wallParts(task.due_time);
     const minutes = task.duration_min;
     if (task.due_date === null || time === null || minutes === null || minutes <= 0) continue;
-    const startMs = zonedWallTimeToUtcMs(task.due_date, time.hour, time.minute, timeZone);
+    const startMs = zonedWallTimeToUtcMs(task.due_date, time.hour, time.minute, taskZone);
     out.push({
       id: `${TASK_FIXED_PREFIX}${task.id}`,
       title: titleOf(task.title),

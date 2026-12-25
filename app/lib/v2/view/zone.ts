@@ -65,6 +65,12 @@ export function steadyZone(zone: string): string {
   return STEADY_NAMES.has(zone) ? STEADY : zone;
 }
 
+/** The clock a desk is read on, and the one its account's stored times were written on. */
+export interface Clocks {
+  here: string;
+  account: string;
+}
+
 /** Whether two zones show the same time at an instant: a name alone is not a difference. */
 export function sameClock(a: string, b: string, at: Instant): boolean {
   if (steadyZone(a) === steadyZone(b)) return true;

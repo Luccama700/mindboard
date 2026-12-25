@@ -33,7 +33,7 @@ function Rows({ rows }: { rows: readonly RoutineRow[] }) {
   return (
     <div className="v2-list-rows">
       {rows.map((row) => (
-        <div key={row.id} className="v2-routine" data-done={row.done || undefined}>
+        <div key={`${row.id} ${row.time ?? ""}`} className="v2-routine" data-done={row.done || undefined}>
           <ListRow
             entry={entryOf(row)}
             identity={row.tag}

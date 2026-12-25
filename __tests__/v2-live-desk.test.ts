@@ -209,6 +209,10 @@ function fakeClient(rows: Tables, broken: Record<string, "error" | "never"> = {}
         left = left.filter((row) => row[column] !== null && when(at(row, column)) >= when(value));
         return chain;
       },
+      lte: (column: string, value: string) => {
+        left = left.filter((row) => at(row, column) <= value);
+        return chain;
+      },
       order: () => chain,
       limit: (count: number) => {
         left = left.slice(0, count);
@@ -387,8 +391,8 @@ describe("the account's own day", () => {
     expect(away.today.input.date).toBe("2026-04-15");
     expect(away.today.calendar?.timeZone).toBe(ZONE);
     expect(away.money?.today).toBe("2026-04-15");
-    // A task for 15:00 is at three in the afternoon where the person is.
-    expect(away.today.input.fixed.find((entry) => entry.id === "task:call")?.start).toBe("2026-04-15T15:00:00-03:00");
+    // A task for 15:00 was written in Vancouver, where that is seven in the evening here.
+    expect(away.today.input.fixed.find((entry) => entry.id === "task:call")?.start).toBe("2026-04-15T19:00:00-03:00");
     // The week is asked of Google from its own midnight.
     expect(google.asked.some((ask) => Date.parse(ask.timeMin) === Date.parse("2026-04-13T00:00:00-03:00"))).toBe(true);
   });
@@ -637,6 +641,119 @@ describe("a task with a slot of its own today", () => {
   });
 });
 
+describe.each([
+  ["summer", "2026-07-15", "2026-07-16"],
+  // Older zone data has Vancouver an hour further behind here (view/zone.ts).
+  ["winter", "2028-01-12", "2028-01-13"],
+])("a Vancouver account read in Sao Paulo, in %s", (_season, day, next) => {
+  const rowsWith = (...tasks: Row[]) => {
+    const rows = tables();
+    rows.user_settings = [{ ...rows.user_settings[0], timezone: "America/Vancouver" }];
+    rows.tasks = tasks;
+    return rows;
+  };
+  const away = async (rows: Tables, now: string, over: Parameters<typeof desk>[1] = {}) =>
+    (await desk(rows, { now, device: ZONE, ...over })).data;
+  const startOf = (data: DeskScreenData, id: string) => data.today.input.fixed.find((entry) => entry.id === `task:${id}`)?.start;
+  const questsOf = (data: DeskScreenData) =>
+    Object.fromEntries(buildQuestsView(data.quests!, new Set(), 7).side.map((step) => [step.id, [step.when, step.due]]));
+
+  test("two tasks for 15:00 are at one time, pushed to Google or not, and stay there when the calendar cannot be read", async () => {
+    const rows = rowsWith(
+      task("kept", { due_date: day, due_time: "15:00:00", duration_min: 30 }),
+      task("sent", { due_date: day, due_time: "15:00:00", duration_min: 30, gcal_event_id: "m1", gcal_calendar_id: "primary" }),
+    );
+    google.events = [event("m1", "me@example.com", `${day}T15:00:00-07:00`, `${day}T15:30:00-07:00`)];
+    const now = `${day}T10:20:00-03:00`;
+    const read = await away(rows, now);
+    const seven = `${day}T19:00:00-03:00`;
+    expect(startOf(read, "kept")).toBe(seven);
+    expect(Date.parse(startOf(read, "sent")!)).toBe(Date.parse(seven));
+    const chips = buildCalendarView(read.today.calendar!, []).days.find((entry) => entry.date === day)!.chips;
+    expect(chips.map((chip) => chip.time)).toEqual(["19:00 to 19:30", "19:00 to 19:30"]);
+
+    google.fail = "broken";
+    const blind = await away(rows, now);
+    expect([startOf(blind, "kept"), startOf(blind, "sent")]).toEqual([seven, seven]);
+  });
+
+  test("a time is past when it is past in Vancouver, and is told on the clock here", async () => {
+    const rows = rowsWith(task("early", { due_date: day, due_time: "08:00:00" }));
+    expect(questsOf(await away(rows, `${day}T11:30:00-03:00`)).early).toEqual(["today", expect.any(String)]);
+    expect(questsOf(await away(rows, `${day}T12:30:00-03:00`)).early).toEqual(["past", "Today at 12:00"]);
+  });
+
+  test("near midnight a time may be the next day here, and a date with no time never is", async () => {
+    const rows = rowsWith(
+      task("late", { due_date: day, due_time: "21:30:00", duration_min: 30 }),
+      task("late-open", { due_date: day, due_time: "21:30:00" }),
+      task("dated", { due_date: day }),
+    );
+    google.fail = "broken";
+    // 22:30 here is 18:30 there: the same day on both.
+    const evening = await away(rows, `${day}T22:30:00-03:00`);
+    expect(evening.today.input.date).toBe(day);
+    expect(startOf(evening, "late")).toBeUndefined();
+    const said = questsOf(evening);
+    expect(Object.keys(said).sort()).toEqual(["dated", "late", "late-open"]);
+    expect([said.dated[0], said.late[0], said["late-open"][0]]).toEqual(["today", "soon", "soon"]);
+
+    // 00:30 here is 20:30 there, still the day before: the times are ahead, the day is over.
+    const night = await away(rows, `${next}T00:30:00-03:00`);
+    expect(night.today.input.date).toBe(next);
+    expect(startOf(night, "late")).toBe(`${next}T01:30:00-03:00`);
+    const due = Object.fromEntries(night.today.input.candidates.map((candidate) => [candidate.id, candidate.due]));
+    expect(due).toEqual({ "late-open": `${next}T01:30:00-03:00`, dated: `${day}T23:59:00-03:00` });
+    expect(questsOf(night).dated[0]).toBe("past");
+
+    google.fail = null;
+    google.events = [];
+    const week = buildCalendarView((await away(rows, `${day}T22:30:00-03:00`)).today.calendar!, []).days;
+    expect(week.filter((entry) => entry.chips.length > 0).map((entry) => [entry.date, entry.chips[0].time])).toEqual([
+      [next, "01:30 to 02:00"],
+    ]);
+  });
+
+  test("a routine and a thought are read on the account's clock too", async () => {
+    const rows = rowsWith();
+    rows.recurring_tasks = [
+      { id: "r-1", user_id: ME, title: "Stretch", frequency: "daily", weekdays: null, day_of_month: null, interval_days: null, start_date: null, due_time: "21:30:00", duration_min: 10, groups: null, archived: false },
+    ];
+    rows.recurring_task_completions = [{ user_id: ME, rule_id: "r-1", occurred_on: day }];
+    const data = await away(rows, `${next}T10:00:00-03:00`);
+    expect(data.routines?.today.map((row) => [row.time, row.done])).toEqual([["01:30", true]]);
+    expect(mindStub.calls[0][2]).toEqual({ here: ZONE, account: steadyZone("America/Vancouver") });
+  });
+
+  test("at home nothing is moved", async () => {
+    const rows = rowsWith(task("kept", { due_date: day, due_time: "15:00:00", duration_min: 30 }));
+    for (const device of [undefined, "America/Vancouver"]) {
+      const { data } = await desk(rows, { now: `${day}T10:20:00-07:00`, device });
+      expect(startOf(data, "kept")).toBe(`${day}T15:00:00-07:00`);
+    }
+  });
+});
+
+describe("whose clock a time is on", () => {
+  const read = async (settings: Row[], broken?: Record<string, "error">) => {
+    const rows = tables();
+    rows.user_settings = settings;
+    const { data } = await desk(rows, { device: ZONE, broken });
+    return { start: data.today.input.fixed.find((entry) => entry.id === "task:call")?.start, zone: data.accountZone };
+  };
+
+  test("an account that never chose one is on UTC, as the old app sends its tasks to Google, and the desk can say so", async () => {
+    const noon = { start: `${DAY}T12:00:00-03:00`, zone: "UTC" };
+    expect(await read([{ user_id: ME, timezone: "UTC" }])).toEqual(noon);
+    expect(await read([])).toEqual(noon);
+  });
+
+  test("when the settings cannot be read it is the desk's, and a note says a time may be off", async () => {
+    expect(await read([], { user_settings: "error" })).toEqual({ start: `${DAY}T15:00:00-03:00`, zone: null });
+    expect(LIVE_COPY.settingsButZone).toMatch(/time may be off/);
+  });
+});
+
 describe("the money", () => {
   test("is the accounts, the ledger and the old app's own forecast", async () => {
     const { data } = await desk();
@@ -867,7 +984,7 @@ describe("whose data it is", () => {
     const [viewer, now, zone, rows] = mindStub.calls[0] as [Viewer, string, string, { groups: Row[]; tasks: Row[] }];
     expect(viewer.userId).toBe(ME);
     expect(now).toBe("2026-04-15T13:20:00.000Z");
-    expect(zone).toBe(ZONE);
+    expect(zone).toEqual({ here: ZONE, account: ZONE });
     expect(rows.groups).toHaveLength(2);
     expect(rows.tasks).toHaveLength(5);
     expect(asked.filter((ask) => ask.table === "tasks")).toHaveLength(2);

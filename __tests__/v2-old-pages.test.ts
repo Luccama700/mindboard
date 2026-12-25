@@ -18,6 +18,7 @@ import { OLD_APP_NOTES, loadOldAppParts } from "@/app/lib/v2/live/old-app";
 import { EMPTY_TILE_SET, PANES, arrangementOf, openPanes } from "@/app/lib/v2/tiles";
 import { ELSEWHERE, OLD_FEATURES, OLD_PAGE, PANE_LINKS } from "@/app/lib/v2/view/old-pages";
 import { buildRoutines, scheduleLabel, type RoutineRule } from "@/app/lib/v2/view/routines";
+import { steadyZone } from "@/app/lib/v2/view/zone";
 import { RoutinesList } from "@/app/v2/_components/routines-list";
 import { AppearanceRoot } from "@/app/v2/_components/appearance-root";
 import { DeskClient } from "@/app/v2/_desk/desk-client";
@@ -189,7 +190,7 @@ describe("routines", () => {
   // 2026-04-15 is a Wednesday.
   const DATE = "2026-04-15";
   const build = (rules: RoutineRule[], over: Partial<Parameters<typeof buildRoutines>[0]> = {}) =>
-    buildRoutines({ date: DATE, rules, doneRuleIds: [], slots: [], ...over });
+    buildRoutines({ date: DATE, rules, done: [], slots: [], ...over });
 
   test("what lands today is by time, then the untimed; the rest is by when it comes round", () => {
     const data = build([
@@ -210,12 +211,44 @@ describe("routines", () => {
         { ...RULE, id: "b", frequency: "weekly", weekdays: [5] },
       ],
       {
-        doneRuleIds: ["a", "b"],
-        slots: [{ rule_id: "a", start_time: "18:15:00", duration_min: null, gcal_event_id: "ev" }],
+        done: ["a", "b"].map((rule_id) => ({ rule_id, occurred_on: DATE })),
+        slots: [{ rule_id: "a", occurred_on: DATE, start_time: "18:15:00", duration_min: null, gcal_event_id: "ev" }],
       },
     );
     expect(data.today[0]).toMatchObject({ time: "18:15", minutes: 45, done: true, onCalendar: true });
     expect(data.later[0].done).toBe(false);
+  });
+
+  describe.each([
+    ["summer", "2026-07-15"],
+    ["winter", "2028-01-12"],
+  ])("of a Vancouver account on a desk in Sao Paulo, in %s", (_season, day) => {
+    // Both days are Wednesdays, and four hours apart on the two clocks.
+    const next = day.replace(/\d\d$/, (on) => String(Number(on) + 1));
+    const clocks = { here: "America/Sao_Paulo", account: steadyZone("America/Vancouver") };
+    const evening: RoutineRule = { ...RULE, id: "swim", frequency: "weekly", weekdays: [3], due_time: "21:30:00" };
+    const at = (date: string, over: Partial<Parameters<typeof buildRoutines>[0]> = {}) =>
+      build([evening], { date, clocks, ...over });
+
+    test("a time is the same moment here, and may be the next day here", () => {
+      const morning = { ...RULE, id: "a", due_time: "07:00:00" };
+      expect(build([morning], { date: day, clocks }).today.map((row) => row.time)).toEqual(["11:00"]);
+      expect(at(day)).toMatchObject({ today: [], later: [{ time: "01:30", next }] });
+      expect(at(next)).toMatchObject({ today: [{ time: "01:30", next: null }], later: [] });
+    });
+
+    test("its tick and its agreed time are those of the day it belongs to", () => {
+      expect(at(next, { done: [{ rule_id: "swim", occurred_on: day }] }).today[0].done).toBe(true);
+      expect(at(next, { done: [{ rule_id: "swim", occurred_on: next }] }).today[0].done).toBe(false);
+      const slots = [{ rule_id: "swim", occurred_on: day, start_time: "15:00", duration_min: 45, gcal_event_id: "ev" }];
+      expect(at(day, { slots }).today).toMatchObject([{ time: "19:00", minutes: 45, onCalendar: true }]);
+      expect(at(next, { slots }).today).toEqual([]);
+    });
+
+    test("one with no time stays on its day", () => {
+      const data = build([{ ...evening, due_time: null }], { date: day, clocks, done: [{ rule_id: "swim", occurred_on: day }] });
+      expect(data.today).toMatchObject([{ time: null, done: true }]);
+    });
   });
 
   test.each([
@@ -313,7 +346,7 @@ function fakeClient(answers: Record<string, Answer>) {
         then: (ok: (value: unknown) => unknown, no: (error: unknown) => unknown) =>
           Promise.resolve({ data: null, count: null, error: null, ...answers[table] }).then(ok, no),
       };
-      for (const method of ["select", "eq", "order"]) {
+      for (const method of ["select", "eq", "gte", "lte", "order"]) {
         chain[method] = (...args: unknown[]) => {
           log.push([method, ...args]);
           return chain;
@@ -333,7 +366,7 @@ describe("the live read", () => {
         { ...RULE, id: "b", tag: undefined, groups: null },
       ],
     },
-    recurring_task_completions: { data: [{ rule_id: "b" }] },
+    recurring_task_completions: { data: [{ rule_id: "b", occurred_on: "2026-04-15" }] },
     recurring_task_slots: { data: [] },
     ai_audit_log: { count: 2 },
   };

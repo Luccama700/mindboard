@@ -9,7 +9,7 @@ export const LIVE_COPY = {
   notice: "Read from your account at {time}. Start, Done and Not today are not saved yet.",
   settings: "Your time zone could not be read just now, so times are in UTC.",
   /** The same failure on a device that said which zone it is in. */
-  settingsButZone: "Your settings could not be read just now, so the day runs on the usual hours.",
+  settingsButZone: "Your settings could not be read just now, so the day runs on the usual hours and a task's time may be off.",
   /** The column's own default, and the only sign that nobody ever chose one. */
   zoneUnset: "Times are in UTC. Choose your time zone in the old app's Settings.",
   rules: "Your day rules could not be read just now, so the usual ones are used.",
