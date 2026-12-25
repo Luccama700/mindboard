@@ -15,8 +15,11 @@ import type { OpenedNote, PutDownResult } from "@/app/lib/v2/mind/note";
 
 export interface MindServer {
   openMindNote(path: string): Promise<OpenedNote>;
-  /** `account` is the one this board was drawn for: the server refuses when somebody else has signed in since. */
-  putThoughtDown(words: string, account: string | undefined): Promise<PutDownResult>;
+  /**
+   * `account` is the one this board was drawn for: the server refuses when somebody else has signed in since.
+   * `first` is when this thought was first tried, the same on every try: that is how a retry is known.
+   */
+  putThoughtDown(words: string, account: string | undefined, first: string): Promise<PutDownResult>;
 }
 
 const NOBODY: MindServer = Object.freeze({

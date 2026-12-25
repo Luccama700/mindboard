@@ -8,6 +8,9 @@
 // somebody else has signed in since; a note is read from the vault of whoever is
 // signed in now.
 //
+// BOTH ARE SHUT WITH THE DESK (app/lib/v2/live-switch.ts): an endpoint outlives
+// the page it was made for.
+//
 // EACH ANSWERS IN TIME. A vault that says nothing would leave the page on
 // "Opening the note." for as long as the host lets a request run.
 //
@@ -20,8 +23,9 @@ import { openVaultTree, readVaultCredentials, vaultTag } from "@/app/lib/brain/v
 import { buildResolver, parseFrontmatter, rewriteWikilinks } from "@/app/lib/brain/parse";
 import { IDEA_SOURCE, ideaTitle } from "@/app/lib/v2/mind/live";
 import { MAX_PATH, MAX_TEXT } from "@/app/lib/v2/mind/parse";
-import { findNotePath, type OpenedNote, type PutDownResult } from "@/app/lib/v2/mind/note";
+import { findNotePath, firstTry, type OpenedNote, type PutDownResult } from "@/app/lib/v2/mind/note";
 import { mindAccount } from "@/app/lib/v2/live/account";
+import { LIVE_DESK_OPEN } from "@/app/lib/v2/live-switch";
 import { createClient } from "@/utils/supabase/server";
 
 /** The most of one note the reader is sent. The old reader shows the rest. */
@@ -39,7 +43,8 @@ function inTime<T, L>(work: Promise<T>, late: L): Promise<T | L> {
   return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
-export async function putThoughtDown(words: unknown, account?: unknown): Promise<PutDownResult> {
+export async function putThoughtDown(words: unknown, account?: unknown, first?: unknown): Promise<PutDownResult> {
+  if (!LIVE_DESK_OPEN) return { ok: false, why: "failed" };
   const text = typeof words === "string" ? words.trim().slice(0, MAX_TEXT) : "";
   if (text === "") return { ok: false, why: "failed" };
   const supabase = await createClient();
@@ -49,11 +54,12 @@ export async function putThoughtDown(words: unknown, account?: unknown): Promise
   if (!user || (account !== undefined && account !== mindAccount(user.id))) return { ok: false, why: "signed-out" };
   try {
     const result = await inTime(
-      captureToBrainFor(supabase, user.id, {
-        title: ideaTitle(text),
-        summary_markdown: text,
-        source: IDEA_SOURCE,
-      }),
+      captureToBrainFor(
+        supabase,
+        user.id,
+        { title: ideaTitle(text), summary_markdown: text, source: IDEA_SOURCE },
+        firstTry(first, Date.now()),
+      ),
       null,
     );
     // It may still arrive, so this is not "not saved".
@@ -67,6 +73,7 @@ export async function putThoughtDown(words: unknown, account?: unknown): Promise
 }
 
 export async function openMindNote(asked: unknown): Promise<OpenedNote> {
+  if (!LIVE_DESK_OPEN) return { ok: false, why: "failed" };
   if (typeof asked !== "string" || asked.length === 0 || asked.length > MAX_PATH) return { ok: false, why: "missing" };
   const supabase = await createClient();
   const {

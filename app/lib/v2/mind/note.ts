@@ -27,6 +27,18 @@ export type PutDownResult =
    */
   | { ok: false; why: VaultWhy | "refused" | "late" };
 
+const DAY_MS = 86_400_000;
+
+/**
+ * When a thought was first put down, from what a browser says. Every try says
+ * the same, so every try gives the note the same name. A time ahead of the
+ * server's, or more than a day old, is a wrong clock or none: then it is now.
+ */
+export function firstTry(said: unknown, now: number): Date {
+  const at = typeof said === "string" ? Date.parse(said) : Number.NaN;
+  return new Date(at <= now + 60_000 && at > now - DAY_MS ? at : now);
+}
+
 const nameOf = (path: string) => (path.split("/").pop() ?? path).toLowerCase();
 
 /**

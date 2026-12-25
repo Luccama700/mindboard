@@ -171,6 +171,34 @@ function encodeGitHubPath(path: string): string {
 
 export type CaptureOutcome = { path: string; message: string };
 
+// `resendable` below is for a note that may be sent twice, because the answer to
+// a try can be lost with nobody knowing whether it landed. Every try must bring
+// the same name and the same words. Then a try that finds its name taken by
+// exactly those words has found the other one, and answers with it instead of
+// writing " -2". That goes for the first try too: a retry can overtake it.
+
+/** What the note at a path says, or null when there is none. Throws when GitHub does not tell. */
+async function vaultFileText(
+  credentials: VaultWriteCredentials,
+  path: string,
+  fetchImpl: typeof fetch,
+): Promise<string | null> {
+  const response = await fetchImpl(
+    `https://api.github.com/repos/${credentials.repo}/contents/${encodeGitHubPath(path)}?ref=${encodeURIComponent(credentials.branch)}`,
+    {
+      headers: {
+        Authorization: `Bearer ${credentials.token}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+        Accept: "application/vnd.github.raw+json",
+      },
+      cache: "no-store",
+    },
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("the note could not be read");
+  return response.text();
+}
+
 // Generic create-only vault write with collision retry, shared by
 // capture_to_brain (Inbox/) and the course-source writer (Courses/). The
 // payload never carries a `sha`, so GitHub can only ever create the path —
@@ -182,6 +210,7 @@ export async function createVaultFileWithRetry(
   content: string,
   commitMessage: string,
   fetchImpl: typeof fetch = fetch,
+  resendable = false,
 ): Promise<Result<{ path: string }>> {
   return createVaultBase64FileWithRetry(
     credentials,
@@ -189,6 +218,7 @@ export async function createVaultFileWithRetry(
     Buffer.from(content, "utf8").toString("base64"),
     commitMessage,
     fetchImpl,
+    resendable,
   );
 }
 
@@ -200,7 +230,9 @@ export async function createVaultBase64FileWithRetry(
   contentBase64: string,
   commitMessage: string,
   fetchImpl: typeof fetch = fetch,
+  resendable = false,
 ): Promise<Result<{ path: string }>> {
+  let races = 0;
   const payload = {
     message: commitMessage,
     content: contentBase64,
@@ -231,6 +263,26 @@ export async function createVaultBase64FileWithRetry(
     }
 
     if (response.ok) return { ok: true, value: { path } };
+    if (resendable && response.status === 409) {
+      // A race for the branch, not a taken name: stepping on would give the
+      // same note another name than its other try has.
+      races += 1;
+      if (races >= CAPTURE_MAX_ATTEMPTS) return { ok: false, error: "the vault is busy" };
+      attempt -= 1;
+      continue;
+    }
+    if (resendable && response.status === 422) {
+      try {
+        const there = await vaultFileText(credentials, path, fetchImpl);
+        if (there !== null && Buffer.from(there, "utf8").toString("base64") === contentBase64) {
+          return { ok: true, value: { path } };
+        }
+      } catch {
+        // Not known, so nothing is written: a save can be tried once more, and
+        // a second copy cannot be taken back from here.
+        return { ok: false, error: "could not reach GitHub" };
+      }
+    }
     if (response.status === 409 || response.status === 422) continue;
     if (response.status === 401) {
       return { ok: false, error: "vault token was rejected by GitHub" };
@@ -264,6 +316,7 @@ async function createCaptureFile(
   now: Date,
   timeZone: string | null,
   fetchImpl: typeof fetch,
+  resendable = false,
 ): Promise<Result<CaptureOutcome>> {
   const stamp = zonedStamp(now, timeZone);
   const written = await createVaultFileWithRetry(
@@ -272,6 +325,7 @@ async function createCaptureFile(
     buildCaptureDocument(input, stamp.created),
     `Capture: ${input.title} (via MCP)`,
     fetchImpl,
+    resendable,
   );
   if (!written.ok) return written;
   return {
@@ -289,6 +343,7 @@ export async function runCapture(
   now: Date,
   timeZone: string | null,
   fetchImpl: typeof fetch = fetch,
+  resendable = false,
 ): Promise<Result<CaptureOutcome>> {
   if (!credentials) return { ok: false, error: VAULT_NOT_CONFIGURED_MESSAGE };
 
@@ -298,5 +353,5 @@ export async function runCapture(
   const safeTitle = sanitizeCaptureTitle(parsed.value.title);
   if (!safeTitle.ok) return safeTitle;
 
-  return createCaptureFile(credentials, parsed.value, safeTitle.value, now, timeZone, fetchImpl);
+  return createCaptureFile(credentials, parsed.value, safeTitle.value, now, timeZone, fetchImpl, resendable);
 }

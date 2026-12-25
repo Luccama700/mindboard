@@ -12,8 +12,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { DateKey } from "../types";
+import { shiftDateKey } from "../plan/day";
 import type { DeskScreenData } from "../view/desk-data";
-import { buildRoutines, type RoutineRule, type RoutineSlot, type RoutinesScreenData } from "../view/routines";
+import {
+  ROUTINE_REACH_DAYS,
+  buildRoutines,
+  type RoutineRule,
+  type RoutineSlot,
+  type RoutineTick,
+  type RoutinesScreenData,
+} from "../view/routines";
+import type { Clocks } from "../view/zone";
 
 export const OLD_APP_NOTES = {
   routines: "Your routines could not be read just now. They are in the old Mindboard.",
@@ -23,7 +32,15 @@ export const OLD_APP_NOTES = {
 type GroupRow = { name: string; color: string };
 type RuleRow = Omit<RoutineRule, "tag"> & { groups: GroupRow | GroupRow[] | null };
 
-async function readRoutines(client: SupabaseClient, userId: string, date: DateKey): Promise<RoutinesScreenData> {
+async function readRoutines(
+  client: SupabaseClient,
+  userId: string,
+  date: DateKey,
+  clocks: Clocks | undefined,
+): Promise<RoutinesScreenData> {
+  // Late in the evening on the account's clock can be this day on the desk's.
+  const from = shiftDateKey(date, -ROUTINE_REACH_DAYS);
+  const to = shiftDateKey(date, ROUTINE_REACH_DAYS);
   const [rules, done, slots] = await Promise.all([
     client
       .from("recurring_tasks")
@@ -33,12 +50,18 @@ async function readRoutines(client: SupabaseClient, userId: string, date: DateKe
       .eq("user_id", userId)
       .eq("archived", false)
       .order("created_at", { ascending: true }),
-    client.from("recurring_task_completions").select("rule_id").eq("user_id", userId).eq("occurred_on", date),
+    client
+      .from("recurring_task_completions")
+      .select("rule_id, occurred_on")
+      .eq("user_id", userId)
+      .gte("occurred_on", from)
+      .lte("occurred_on", to),
     client
       .from("recurring_task_slots")
-      .select("rule_id, start_time, duration_min, gcal_event_id")
+      .select("rule_id, occurred_on, start_time, duration_min, gcal_event_id")
       .eq("user_id", userId)
-      .eq("occurred_on", date),
+      .gte("occurred_on", from)
+      .lte("occurred_on", to),
   ]);
   // Without the ticks a finished routine would read as open, so a failed part
   // fails the whole section.
@@ -50,8 +73,9 @@ async function readRoutines(client: SupabaseClient, userId: string, date: DateKe
       const group = Array.isArray(groups) ? (groups[0] ?? null) : groups;
       return { ...rule, tag: group === null ? null : { label: group.name, color: group.color } };
     }),
-    doneRuleIds: ((done.data ?? []) as { rule_id: string }[]).map((row) => row.rule_id),
+    done: (done.data ?? []) as RoutineTick[],
     slots: (slots.data ?? []) as RoutineSlot[],
+    clocks,
   });
 }
 
@@ -71,9 +95,11 @@ export async function loadOldAppParts(
   client: SupabaseClient,
   userId: string,
   date: DateKey,
+  /** Left out when the account's times are already on the desk's clock. */
+  clocks?: Clocks,
 ): Promise<{ routines: DeskScreenData["routines"]; approvals: DeskScreenData["approvals"]; notes: string[] }> {
   const [routines, approvals] = await Promise.allSettled([
-    readRoutines(client, userId, date),
+    readRoutines(client, userId, date, clocks),
     countApprovals(client, userId),
   ]);
   return {

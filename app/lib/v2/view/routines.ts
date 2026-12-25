@@ -7,6 +7,11 @@
 // own time, and a routine that was made into a calendar event for the day says
 // so, because the calendar shows that one.
 //
+// A ROUTINE'S TIME IS ON THE ACCOUNT'S CLOCK, like a task's. On a desk read in
+// another zone it is shown at the same instant on this clock, so a routine for
+// late in the evening may land on the next day here; its tick is still the one
+// of the day it belongs to. One with no time is a calendar day, and stays on it.
+//
 // A missed routine is not a debt: a day that passed unticked is simply gone, so
 // nothing here counts what was not done.
 //
@@ -14,8 +19,12 @@
 
 import { nextOccurrenceKey, taskRuleLandsOn, type TaskRecurrence } from "@/app/lib/recurrence";
 
+import { zonedClock, zonedDateKey, zonedWallTimeToUtcMs } from "@/app/lib/snapshots/zoned-time";
+
+import { shiftDateKey } from "../plan/day";
 import type { DateKey } from "../types";
 import type { TaskTag } from "./screen-data";
+import type { Clocks } from "./zone";
 
 /** One rule, as the source holds it. */
 export interface RoutineRule extends TaskRecurrence {
@@ -27,9 +36,19 @@ export interface RoutineRule extends TaskRecurrence {
   tag: TaskTag | null;
 }
 
-/** A time agreed for one rule on the planned day. */
+/** How far either side of the planned day an occurrence on it may belong: no two clocks are further apart. */
+export const ROUTINE_REACH_DAYS = 2;
+
+/** One rule ticked off for one of its days. */
+export interface RoutineTick {
+  rule_id: string;
+  occurred_on: DateKey;
+}
+
+/** A time agreed for one rule on one of its days. */
 export interface RoutineSlot {
   rule_id: string;
+  occurred_on: DateKey;
   start_time: string;
   duration_min: number | null;
   /** Set when that day's occurrence was made into a calendar event. */
@@ -97,42 +116,84 @@ function dateOf(key: DateKey): Date {
   return new Date(year, month - 1, day);
 }
 
+/** Where the account's day and time fall on the desk's clock. */
+function hereAt(on: DateKey, time: string | null, clocks: Clocks | undefined): { day: DateKey; time: string | null } {
+  if (time === null || clocks === undefined || clocks.here === clocks.account) return { day: on, time };
+  const [hour, minute] = time.split(":").map(Number);
+  const ms = zonedWallTimeToUtcMs(on, hour, minute, clocks.account);
+  return { day: zonedDateKey(ms, clocks.here), time: zonedClock(ms, clocks.here) };
+}
+
+/** The rule's first occurrence after `date` on the desk's clock, or null when none is near. */
+function nextHere(rule: RoutineRule, time: string | null, date: DateKey, clocks: Clocks | undefined) {
+  let from = shiftDateKey(date, -ROUTINE_REACH_DAYS);
+  for (;;) {
+    const on = nextOccurrenceKey(rule, from);
+    if (on === null) return null;
+    const at = hereAt(on, time, clocks);
+    if (at.day > date) return at;
+    from = shiftDateKey(on, 1);
+  }
+}
+
 /** By code unit, never by locale: a server and a browser must sort alike. */
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export function buildRoutines(input: {
   date: DateKey;
   rules: readonly RoutineRule[];
-  /** The rules ticked on `date`. */
-  doneRuleIds: readonly string[];
-  /** The times agreed for `date`. */
+  /** The ticks near `date`, at least its own. */
+  done: readonly RoutineTick[];
+  /** The times agreed near `date`, at least for it. */
   slots: readonly RoutineSlot[];
+  /** Left out when the times are already on the desk's clock. */
+  clocks?: Clocks;
 }): RoutinesScreenData {
-  const done = new Set(input.doneRuleIds);
-  const slots = new Map(input.slots.map((slot) => [slot.rule_id, slot]));
+  const { date, clocks } = input;
+  const keyOf = (rule: string, on: DateKey) => `${rule}:${on}`;
+  const done = new Set(input.done.map((tick) => keyOf(tick.rule_id, tick.occurred_on)));
+  const slots = new Map(input.slots.map((slot) => [keyOf(slot.rule_id, slot.occurred_on), slot]));
+  /** The rule's own days whose occurrence may fall on `date` here. */
+  const near = Array.from({ length: 2 * ROUTINE_REACH_DAYS + 1 }, (_, at) => shiftDateKey(date, at - ROUTINE_REACH_DAYS));
   const today: RoutineRow[] = [];
   const later: RoutineRow[] = [];
 
   for (const rule of input.rules) {
-    const lands = taskRuleLandsOn(rule, dateOf(input.date));
-    const slot = lands ? slots.get(rule.id) : undefined;
-    const row: RoutineRow = {
-      id: rule.id,
-      title: rule.title,
-      schedule: scheduleLabel(rule),
-      time: clockOf(slot?.start_time ?? null) ?? clockOf(rule.due_time),
-      minutes: slot?.duration_min ?? rule.duration_min,
-      tag: rule.tag,
-      done: lands && done.has(rule.id),
-      onCalendar: slot?.gcal_event_id != null,
-      next: lands ? null : nextOccurrenceKey(rule, input.date),
-    };
-    (lands ? today : later).push(row);
+    const base = { id: rule.id, title: rule.title, schedule: scheduleLabel(rule), tag: rule.tag };
+    const own = clockOf(rule.due_time);
+    // Two of them can fall on one day here, when a time was agreed for one.
+    const landed = near.flatMap((on): RoutineRow[] => {
+      if (!taskRuleLandsOn(rule, dateOf(on))) return [];
+      const slot = slots.get(keyOf(rule.id, on));
+      const at = hereAt(on, clockOf(slot?.start_time ?? null) ?? own, clocks);
+      if (at.day !== date) return [];
+      return [
+        {
+          ...base,
+          time: at.time,
+          minutes: slot?.duration_min ?? rule.duration_min,
+          done: done.has(keyOf(rule.id, on)),
+          onCalendar: slot?.gcal_event_id != null,
+          next: null,
+        },
+      ];
+    });
+    today.push(...landed);
+    if (landed.length > 0) continue;
+    const next = nextHere(rule, own, date, clocks);
+    later.push({
+      ...base,
+      time: (next ?? hereAt(date, own, clocks)).time,
+      minutes: rule.duration_min,
+      done: false,
+      onCalendar: false,
+      next: next?.day ?? null,
+    });
   }
 
   today.sort((a, b) => compareText(a.time ?? "99:99", b.time ?? "99:99") || compareText(a.title, b.title));
   later.sort((a, b) => compareText(a.next ?? "9999", b.next ?? "9999") || compareText(a.title, b.title));
-  return { date: input.date, today, later };
+  return { date, today, later };
 }
 
 export const ROUTINES_COPY = {

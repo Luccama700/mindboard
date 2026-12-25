@@ -178,7 +178,10 @@ describe("put it down", () => {
     server.put.mockResolvedValueOnce({ ok: true, path, at: "2026-04-15T17:21:00.000Z" });
     fireEvent.click(screen.getByRole("button", { name: LIVE_COPY.saveNow }));
     await screen.findByText(LIVE_COPY.saved);
-    expect(server.put).toHaveBeenLastCalledWith("bus timetable", "acct-one");
+    // Both tries say when it was first put down: that is how the vault knows it is one thought.
+    const [first, second] = server.put.mock.calls;
+    expect(first).toEqual(["bus timetable", "acct-one", expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/)]);
+    expect(second).toEqual(first);
   });
 });
 

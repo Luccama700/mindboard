@@ -8,6 +8,12 @@ const fake = vi.hoisted(() => ({
   capture: vi.fn(),
   credentials: vi.fn(),
   open: vi.fn(),
+  shut: false,
+}));
+vi.mock("@/app/lib/v2/live-switch", () => ({
+  get LIVE_DESK_OPEN() {
+    return !fake.shut;
+  },
 }));
 vi.mock("@/utils/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: fake.user } }) } }),
@@ -25,6 +31,7 @@ import { mindAccount } from "@/app/lib/v2/live/account";
 
 beforeEach(() => {
   fake.user = { id: "user-1" };
+  fake.shut = false;
   fake.capture.mockReset();
   fake.credentials.mockReset().mockResolvedValue({ repo: "a/b", branch: "main", token: "tok-123" });
   fake.open.mockReset().mockResolvedValue({
@@ -38,6 +45,17 @@ describe("signed out", () => {
     fake.user = null;
     expect(await openMindNote("Projects/Zine.md")).toEqual({ ok: false, why: "signed-out" });
     expect(await putThoughtDown("words")).toEqual({ ok: false, why: "signed-out" });
+    expect(fake.credentials).not.toHaveBeenCalled();
+    expect(fake.capture).not.toHaveBeenCalled();
+  });
+});
+
+describe("with the desk shut", () => {
+  test("neither reads nor writes, whoever is signed in", async () => {
+    fake.shut = true;
+    fake.capture.mockResolvedValue({ ok: true, value: { path: "Inbox/x.md", message: "" } });
+    expect(await openMindNote("Projects/Zine.md")).toEqual({ ok: false, why: "failed" });
+    expect(await putThoughtDown("words", mindAccount("user-1"))).toEqual({ ok: false, why: "failed" });
     expect(fake.credentials).not.toHaveBeenCalled();
     expect(fake.capture).not.toHaveBeenCalled();
   });
@@ -102,7 +120,21 @@ describe("putThoughtDown", () => {
       title: "Thought - bus timetable",
       summary_markdown: "bus timetable",
       source: "board",
-    });
+    }, expect.any(Date));
+  });
+
+  test("tells the capture when it was first put down, and never believes a clock that is far off", async () => {
+    fake.capture.mockResolvedValue({ ok: true, value: { path: "Inbox/x.md", message: "" } });
+    const sent = async (first: unknown) => {
+      await putThoughtDown("words", undefined, first);
+      return fake.capture.mock.lastCall![3] as Date;
+    };
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    const first = ago(3_600_000);
+    expect(await sent(first)).toEqual(new Date(first));
+    for (const bad of [ago(30 * 86_400_000), ago(-3_600_000), "soon", 7, null]) {
+      expect(Math.abs((await sent(bad)).getTime() - Date.now()), String(bad)).toBeLessThan(5_000);
+    }
   });
 
   test("never lands in the vault of somebody who signed in after the page was drawn", async () => {

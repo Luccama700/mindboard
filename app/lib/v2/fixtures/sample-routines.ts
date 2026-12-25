@@ -35,7 +35,7 @@ export function sampleRoutines(): RoutinesScreenData {
       rule({ id: "r-bins", title: "Put the bins out", frequency: "weekly", weekdays: [4], due_time: "20:00:00" }),
       rule({ id: "r-rent", title: "Send the studio rent", frequency: "monthly", day_of_month: 1 }),
     ],
-    doneRuleIds: ["r-plants"],
-    slots: [{ rule_id: "r-swim", start_time: "18:15:00", duration_min: null, gcal_event_id: null }],
+    done: [{ rule_id: "r-plants", occurred_on: SAMPLE_DATE }],
+    slots: [{ rule_id: "r-swim", occurred_on: SAMPLE_DATE, start_time: "18:15:00", duration_min: null, gcal_event_id: null }],
   });
 }

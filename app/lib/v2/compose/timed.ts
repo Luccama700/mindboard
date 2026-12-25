@@ -21,9 +21,11 @@ export function withTimedTasks(
   calendar: CalendarScreenData,
   tasks: EngineTaskRow[],
   events: readonly EngineCalendarEvent[],
+  /** The zone the tasks' own times were written in, when it is not the calendar's. */
+  taskZone: string = calendar.timeZone,
 ): CalendarScreenData {
   const { timeZone, week } = calendar;
-  const timed = toFixedEvents([...events], tasks, new Set(), timeZone)
+  const timed = toFixedEvents([...events], tasks, new Set(), timeZone, taskZone)
     .filter((event) => event.source === "task")
     .map((event): CalEvent => ({
       id: event.id,
