@@ -120,14 +120,18 @@ export function LayoutLinks({
  */
 export function DeskNotes({ where }: { where: "rail" | "compact" }) {
   const { today, notes } = useDeskData();
-  const lines = today.notice === null ? notes : [today.notice, ...notes];
+  // On a phone every line here is a line the pane does not get. What an
+  // account's own desk always says (when it was read, which clock) is under
+  // More there (phone/about.tsx); only what went wrong stands over the pane.
+  const quiet = where === "compact" && today.liveClock === true;
+  const lines = today.notice === null || quiet ? notes : [today.notice, ...notes];
   if (lines.length === 0) return null;
   return (
     <div className={`v2-desk-notes v2-desk-notes-${where}`}>
       {lines.map((line, index) => (
         <p key={`${index}-${line}`}>{line}</p>
       ))}
-      <ZoneNote />
+      {!quiet && <ZoneNote />}
     </div>
   );
 }

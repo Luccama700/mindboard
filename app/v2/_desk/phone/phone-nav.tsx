@@ -16,6 +16,8 @@ import {
   type PhoneSpot,
 } from "./destinations";
 import { bringToday, phonePage, useKeyboardFit, useOnline } from "./fit";
+import { DeskAbout } from "./about";
+import { useTopScroll } from "./top-scroll";
 import "./phone.css";
 
 export const PHONE_COPY = {
@@ -107,6 +109,7 @@ export function PhoneNav({
   const more = useRef<HTMLButtonElement>(null);
   const online = useOnline();
   useKeyboardFit();
+  useTopScroll();
 
   const destinations = phoneDestinations(set);
   const current = phoneCurrent(destinations, set.current, front);
@@ -231,6 +234,7 @@ export function PhoneNav({
             {PHONE_COPY.again}
           </button>
         </div>
+        <DeskAbout />
       </div>
     </nav>
   );

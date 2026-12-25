@@ -7,7 +7,7 @@ import { useEffect, useSyncExternalStore } from "react";
 // no Back button of its own.
 
 /** Whether the desk is drawn for a big screen now. False where nothing can say. */
-function bigScreen(): boolean {
+export function bigScreen(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1024px)").matches;
 }
 
