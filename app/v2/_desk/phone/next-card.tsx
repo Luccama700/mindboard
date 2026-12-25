@@ -25,7 +25,7 @@ export const OFFLINE_COPY = {
 /**
  * The top of the phone: one card with the next thing, then what waits (the
  * heads-up line's own parts, which phone.css hides here so nothing is said
- * twice). It goes away while the pane is scrolled (top-away.ts). A press on the card opens the
+ * twice). It scrolls with the pane (top-scroll.ts). A press on the card opens the
  * day; what waits opens its pane when some layout has it.
  *
  * It says, and changes nothing: there is no Start or Done here, because the

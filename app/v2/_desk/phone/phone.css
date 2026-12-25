@@ -65,10 +65,19 @@
     display: none;
   }
 
-  /* The pane is scrolled: the top went with it (top-away.ts). */
-  [data-v2-root] .v2-desk[data-top="away"] > .v2-desk-notes-compact,
-  [data-v2-root] .v2-desk[data-top="away"] .v2-guide-compact {
-    display: none;
+  /* The top scrolls with the pane (top-scroll.ts): the workspace starts under
+     the bar, and every pane's content starts below the top. */
+  [data-v2-root] .v2-desk > .v2-desk-work {
+    margin-top: calc(-1 * var(--v2-top-h, 0px));
+  }
+
+  [data-v2-root] .v2-desk .v2-desk-work .v2-pane-body {
+    padding-top: calc(16px + var(--v2-top-h, 0px));
+  }
+
+  [data-v2-root] .v2-desk > .v2-desk-notes-compact {
+    position: relative;
+    z-index: 5;
   }
 
   /* The bars and their lists over the pane: a pane's own sticky bar is at 3. */

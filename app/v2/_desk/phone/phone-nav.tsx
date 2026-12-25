@@ -17,7 +17,7 @@ import {
 } from "./destinations";
 import { bringToday, phonePage, useKeyboardFit, useOnline } from "./fit";
 import { DeskAbout } from "./about";
-import { useTopAway } from "./top-away";
+import { useTopScroll } from "./top-scroll";
 import "./phone.css";
 
 export const PHONE_COPY = {
@@ -109,7 +109,7 @@ export function PhoneNav({
   const more = useRef<HTMLButtonElement>(null);
   const online = useOnline();
   useKeyboardFit();
-  useTopAway(`${set.current} ${front ?? ""}`);
+  useTopScroll();
 
   const destinations = phoneDestinations(set);
   const current = phoneCurrent(destinations, set.current, front);

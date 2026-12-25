@@ -1,6 +1,5 @@
 // The top of the phone: what an account's own desk always says is under More,
-// what went wrong stays over the pane, and the top goes away while the pane is
-// scrolled. jsdom lays nothing out, so heights are given by hand.
+// what went wrong stays over the pane, and the top scrolls with the pane. jsdom lays nothing out, so heights are given by hand.
 
 import { createElement } from "react";
 
@@ -11,7 +10,7 @@ import { sampleDesk } from "@/app/lib/v2/fixtures/sample-desk";
 import { EMPTY_TILE_SET } from "@/app/lib/v2/tiles";
 import type { DeskScreenData } from "@/app/lib/v2/view/desk-data";
 import { DeskClient } from "@/app/v2/_desk/desk-client";
-import { AWAY_AT, BACK_AT, topAway } from "@/app/v2/_desk/phone/top-away";
+import { topShift } from "@/app/v2/_desk/phone/top-scroll";
 
 const NOTICE = "Read from your account at 08:54.";
 
@@ -69,33 +68,37 @@ describe("what stands over the pane on a phone", () => {
   });
 });
 
-describe("the top goes away while the pane is scrolled", () => {
-  const pane = (scrollTop: number, scrollHeight = 2000) => ({ scrollTop, scrollHeight, clientHeight: 500 });
-
-  test("away past one mark, back at another, and never on a pane that would stop scrolling", () => {
-    expect(topAway(false, pane(AWAY_AT), 120)).toBe(false);
-    expect(topAway(false, pane(AWAY_AT + 1), 120)).toBe(true);
-    expect(topAway(true, pane(BACK_AT + 1), 0)).toBe(true);
-    expect(topAway(true, pane(BACK_AT), 0)).toBe(false);
-    expect(topAway(false, pane(60, 640), 120)).toBe(false);
+describe("the top scrolls with the pane", () => {
+  test("it moves with the pane, no further than it is tall, and down with a pulled one", () => {
+    expect([topShift(0, 120), topShift(50, 120), topShift(900, 120), topShift(-20, 120)]).toEqual([-0, -50, -120, 20]);
   });
 
-  test("a scrolled pane marks the desk, the top of it takes the mark off, and a list inside does nothing", () => {
-    const root = draw(true);
-    const desk = root.querySelector(".v2-desk") as HTMLElement;
-    const body = root.querySelector(".v2-desk-work .v2-pane-body") as HTMLElement;
-    Object.defineProperty(body, "scrollHeight", { value: 2000 });
-    Object.defineProperty(body, "clientHeight", { value: 500 });
-    const to = (top: number) => {
-      body.scrollTop = top;
-      act(() => void fireEvent.scroll(body));
-      return desk.dataset.top;
-    };
-    expect(to(200)).toBe("away");
-    expect(to(0)).toBeUndefined();
-    const inner = body.appendChild(document.createElement("div"));
-    inner.scrollTop = 300;
-    act(() => void fireEvent.scroll(inner));
-    expect(desk.dataset.top).toBeUndefined();
+  test("the pane starts below the top, and scrolling it moves the top and not what a list inside does", () => {
+    const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight") as PropertyDescriptor;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.matches(".v2-guide-compact")) return 120;
+        return this.matches(".v2-pane-body") ? 500 : 0;
+      },
+    });
+    try {
+      const root = draw(true);
+      const desk = root.querySelector(".v2-desk") as HTMLElement;
+      const top = root.querySelector(".v2-guide-compact") as HTMLElement;
+      const body = root.querySelector(".v2-desk-work .v2-pane-body") as HTMLElement;
+      expect(desk.style.getPropertyValue("--v2-top-h")).toBe("120px");
+      const to = (element: HTMLElement, at: number) => {
+        element.scrollTop = at;
+        act(() => void fireEvent.scroll(element));
+        return top.style.transform;
+      };
+      expect(to(body, 50)).toBe("translateY(-50px)");
+      expect(to(body, 700)).toBe("translateY(-120px)");
+      expect(to(body, 0)).toBe("");
+      expect(to(body.appendChild(document.createElement("div")), 300)).toBe("");
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", height);
+    }
   });
 });
