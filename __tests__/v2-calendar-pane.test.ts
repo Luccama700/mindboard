@@ -53,6 +53,8 @@ const ROOT = path.resolve(__dirname, "..");
 const WEDNESDAY = "2026-04-15";
 const THURSDAY = "2026-04-16";
 const WEEK_LABEL = "13 to 19 April";
+/** The three days a narrower grid shows: today, a Wednesday, and the two after it. */
+const NEAR_LABEL = "15 to 17 April";
 
 /** One block the planner might have put on the sample day. Fictional. */
 const BLOCK: PlannedBlock = {
@@ -178,8 +180,10 @@ describe("the pane is read only", () => {
 describe("the pane reads in order", () => {
   test("is a section named by its heading, which says Calendar and the week", () => {
     paneOf();
+    // Both labels are in the markup and the stylesheet draws one, for the days on
+    // screen (calendar.css); no sheet is loaded here, so the name holds both.
     const region = screen.getByRole("region", {
-      name: `${CALENDAR_COPY.heading} ${WEEK_LABEL}`,
+      name: `${CALENDAR_COPY.heading} ${WEEK_LABEL} ${NEAR_LABEL}`,
     });
     expect(region.tagName).toBe("SECTION");
     // It sits beside a page whose h1 is the day, so it starts at h2.
@@ -1047,10 +1051,20 @@ describe("calendar.css", () => {
     expect(declOf(".v2-cal-link:focus-visible", "outline")).toContain("var(--v2-accent)");
   });
 
-  test("fills a chip from its identity and marks its leading edge in the lane colour", () => {
+  // Stage 1: the 3px stripe down the leading edge went (the design check of
+  // 23 Dec). The colour is a dot before the title, as in the legend.
+  test("fills a chip from its identity and marks it with a dot in the lane colour, no stripe", () => {
     expect(declOf(".v2-cal-chip", "background")).toBe("var(--v2-lit)");
-    expect(declOf(".v2-cal-chip", "border-inline-start")).toContain("var(--v2-lane)");
+    expect(declOf(".v2-cal-chip", "border-inline-start")).toBeNull();
+    expect(declOf(".v2-cal-span", "border-inline-start")).toBeNull();
     expect(declOf(".v2-cal-chip", "color")).toBe("var(--v2-ink)");
+    for (const dot of [
+      '.v2-cal-chip:not([data-kind="planned"]) .v2-cal-chip-title::before',
+      ".v2-cal-span::before",
+    ]) {
+      expect(declOf(dot, "background")).toBe("var(--v2-lane)");
+      expect(declOf(dot, "border-radius")).toBe("50%");
+    }
   });
 
   test("draws a planned chip with no fill and a dashed outline in the accent", () => {

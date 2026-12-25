@@ -38,6 +38,57 @@ export function reelRefFromCapture(input: {
   );
 }
 
+// An attachment that is a web page rather than something the user meant to
+// keep: an .html/.htm name, or text that opens like an HTML document. The iOS
+// Instagram share sends the whole login-wall page (about 600 KB) as
+// "Instagram.txt", so the name alone is not enough.
+export function isHtmlAttachment(
+  file: { name: string } | null | undefined,
+  fileText: string | null | undefined,
+): boolean {
+  if (!file) return false;
+  if (/\.html?$/i.test(file.name)) return true;
+  if (!fileText) return false;
+  const head = fileText.replace(/^\uFEFF/, "").trimStart().slice(0, 4096);
+  return /^(?:<!doctype\s+html|<html[\s>])/i.test(head);
+}
+
+// Instagram's own page, as opposed to an article that only embeds or links a
+// reel: the share's plain "Instagram" file name or page title, or a canonical
+// link / og:url that points at instagram.com.
+function isInstagramPage(name: string, html: string | null | undefined): boolean {
+  if (/^instagram(?:[ _-]*\(?\d+\)?)?\.\w+$/i.test(name.trim())) return true;
+  if (!html) return false;
+  if (/<title[^>]*>\s*instagram\s*<\/title>/i.test(html)) return true;
+  const tags = html.match(/<(?:link|meta)\b[^>]{0,2000}>/gi) ?? [];
+  return tags.some(
+    (tag) =>
+      /(?:rel=["']?canonical|property=["']?og:url)\b/i.test(tag) &&
+      /(?:href|content)=["']?https?:\/\/(?:www\.)?instagram\.com\//i.test(tag),
+  );
+}
+
+// Once a reel link has been pulled out of a share, the Instagram page dump that
+// came with it is noise: it would land in Inbox/ as a huge file nobody reads. Drop
+// it and keep the canonical link in the note body, so the note (and the
+// reel resolver, which reads the note) still has the URL. Anything else
+// (no reel, no file, a real attachment, a saved article that merely embeds a
+// reel) passes through unchanged.
+export function dropReelPageDump<
+  T extends {
+    text: string;
+    file: { name: string } | null;
+    fileText?: string | null;
+  },
+>(input: T, reel: ReelRef | null): T {
+  if (!reel || !input.file || !isHtmlAttachment(input.file, input.fileText)) return input;
+  if (!isInstagramPage(input.file.name, input.fileText)) return input;
+  const text = extractInstagramUrl(input.text)
+    ? input.text
+    : [input.text, reel.url].filter(Boolean).join("\n\n");
+  return { ...input, text, file: null, fileText: null };
+}
+
 // The first ![[embed]] target in markdown (dropping any |alias or #heading).
 // Older link captures store the shared URL in an embedded attachment rather
 // than the note body, so the reel resolver follows this to the attachment.

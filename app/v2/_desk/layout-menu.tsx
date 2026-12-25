@@ -35,6 +35,12 @@ import type { LayoutAction } from "./use-tiles";
 // when `isChanged`, Hide when `setHidden` would change the desk, Delete when
 // `removeLayout` would. A name goes to the engine as it was typed; the engine
 // cleans it (an emoji is kept), and nothing here cuts it.
+//
+// UNDO sits at the top of the column, at rest and while editing, whenever the
+// layout on screen has a change to take back: one button that says what it
+// takes back ("Undo: moved Calendar"). It is the desk's to decide what that is
+// (the reducer's ring, tiles/undo.ts) and to say it in the live region once it
+// is done; the menu only shows it and hands the press on.
 
 /** What the desk does with a layout action, and where the focus goes when the pressed control is gone. */
 export type OnLayout = (
@@ -42,6 +48,31 @@ export type OnLayout = (
   pressed: HTMLElement,
   fallback: (after: TileSet) => HTMLElement | null,
 ) => TileSet | null;
+
+/**
+ * The Undo control: its words, and what a press does. The desk hands the
+ * pressed button on so the focus can stay on it, or go somewhere sensible when
+ * the last step is gone and the button with it.
+ */
+export interface LayoutUndo {
+  label: string;
+  onUndo(pressed: HTMLElement): void;
+}
+
+/** The Undo button, or nothing when there is nothing to take back. */
+export function UndoButton({ undo }: { undo: LayoutUndo | null | undefined }) {
+  if (undo === null || undo === undefined) return null;
+  return (
+    <button
+      type="button"
+      className="v2-desk-edit-make v2-desk-undo"
+      data-part="undo"
+      onClick={(event) => undo.onUndo(event.currentTarget)}
+    >
+      {undo.label}
+    </button>
+  );
+}
 
 type Mode =
   | { kind: "rename"; id: LayoutId }
@@ -378,12 +409,15 @@ export function LayoutMenu({
   where,
   links,
   onLayout,
+  undo,
 }: {
   set: TileSet;
   cls: ScreenClass | null;
   where: "rail" | "sheet";
   links: ReactNode;
   onLayout: OnLayout;
+  /** The change Undo would take back on the layout on screen; absent or null shows no Undo. */
+  undo?: LayoutUndo | null;
 }) {
   const [editing, setEditing] = useState(false);
   const idBase = useId();
@@ -405,6 +439,7 @@ export function LayoutMenu({
           {toggle}
         </div>
       )}
+      <UndoButton undo={undo} />
       <div id={region} className="v2-desk-layout-region" data-editing={editing ? "" : undefined}>
         {editing ? (
           <EditList set={set} target={target} idBase={idBase} onLayout={onLayout} toggle={findToggle} />

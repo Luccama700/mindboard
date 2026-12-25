@@ -1,0 +1,644 @@
+/* ============================================================================
+ * What the desk says around its panes (lane F): the heads-up line, the
+ * first-open hint, the ?, Elsewhere, and the three moves.
+ *
+ * NOTHING HERE TOUCHES THE WORKSPACE'S GEOMETRY. Every element is outside the
+ * size container (.v2-desk-work): the phone's strip is a flex item above it
+ * with `flex: none`, the rail's copy sits in the rail's own column, and the
+ * moves card on a big screen is fixed over the page's corner.
+ *
+ * Group colour never shows as a side border. Text sizes are 12, 14 and 18
+ * only (DESIGN-CHECK-NOTES.md). One duration, the quick 140 ms, and none at
+ * all under reduced motion.
+ * ==========================================================================*/
+
+/* ---- the phone's strip, above the workspace ---- */
+
+[data-v2-root] .v2-guide-compact {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 16px 6px;
+}
+
+/* The ? sits in the strip's top right corner, beside the line's first half
+   only, so the second half has the whole width: two lines at 390 px. */
+[data-v2-root] .v2-guide-row {
+  position: relative;
+}
+
+[data-v2-root] .v2-guide-row > .v2-help-compact {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+[data-v2-root] .v2-headsup-compact .v2-headsup-row[data-row="now"] {
+  padding-right: 36px;
+}
+
+/*
+ * On a big screen the strip runs across the top too, as one line with the ?
+ * at its end (plan 4.1): the rail's 128 px column wrapped the line into nine
+ * short lines and pushed the ? below a 1080 screen. The rail's own copies of
+ * the line, the hint and the ? are then left out (below).
+ */
+@media (min-width: 1024px) {
+  /* The strip takes a fixed band over the workspace, beside the rail; the
+     workspace starts under it and is that much shorter (desk.css reads
+     --v2-guide-h), so the page still fits the window. */
+  [data-v2-root] .v2-desk {
+    --v2-guide-h: 40px;
+    position: relative;
+  }
+
+  [data-v2-root] .v2-guide-compact {
+    position: absolute;
+    top: 0;
+    left: var(--v2-rail-w);
+    right: 0;
+    /* Over the workspace, so the ?'s panel (which opens down out of the
+       band) is never covered or clipped. The line and the hint ellipsize
+       themselves; the band itself never clips. */
+    z-index: 30;
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+    height: var(--v2-guide-h);
+    padding: 0 16px;
+  }
+
+  [data-v2-root] .v2-desk-work {
+    margin-top: calc(6px + var(--v2-guide-h));
+  }
+
+  [data-v2-root] .v2-guide-row {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding-right: 40px;
+  }
+
+  [data-v2-root] .v2-guide-compact .v2-headsup-line {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  [data-v2-root] .v2-guide-row > .v2-help-compact {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  [data-v2-root] .v2-guide-compact .v2-hint {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  [data-v2-root] .v2-guide-compact .v2-headsup-compact .v2-headsup-row {
+    display: inline;
+  }
+
+  [data-v2-root] .v2-guide-compact .v2-headsup-compact .v2-headsup-row + .v2-headsup-row::before {
+    content: " ";
+  }
+
+  [data-v2-root] .v2-guide-compact .v2-headsup-compact .v2-headsup-row[data-row="now"] {
+    padding-right: 0;
+  }
+
+  [data-v2-root] .v2-desk-rail .v2-headsup-rail,
+  [data-v2-root] .v2-desk-rail .v2-hint,
+  [data-v2-root] .v2-desk-rail .v2-help-rail {
+    display: none;
+  }
+}
+
+/* ---- the heads-up line ---- */
+
+[data-v2-root] .v2-headsup-line {
+  margin: 0;
+  color: var(--v2-ink-2);
+  font: 400 15px/1.45 var(--v2-text);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-v2-root] .v2-headsup-clock {
+  color: var(--v2-ink);
+  font-family: var(--v2-display);
+  font-weight: 600;
+}
+
+[data-v2-root] .v2-headsup-go {
+  display: inline;
+  min-height: 24px;
+  border-radius: 4px;
+  text-align: left;
+  text-decoration: underline dotted var(--v2-edge);
+  text-underline-offset: 3px;
+}
+
+[data-v2-root] .v2-headsup-go:hover {
+  color: var(--v2-ink);
+  text-decoration-color: currentColor;
+}
+
+/* On a phone, two short lines: now and next, then what waits and how fresh. */
+[data-v2-root] .v2-headsup-compact .v2-headsup-row {
+  display: block;
+}
+
+[data-v2-root] .v2-headsup-compact .v2-headsup-line {
+  font-size: 12px;
+}
+
+[data-v2-root] .v2-headsup-compact .v2-headsup-clock {
+  font-size: 15px;
+}
+
+/* In the rail each part is a line of its own: the column is narrow. */
+[data-v2-root] .v2-headsup-rail {
+  margin: 0 8px 18px;
+}
+
+[data-v2-root] .v2-headsup-rail .v2-headsup-line {
+  font-size: 12px;
+}
+
+[data-v2-root] .v2-headsup-rail .v2-headsup-part {
+  display: block;
+}
+
+[data-v2-root] .v2-headsup-rail .v2-headsup-clock {
+  font-size: 18px;
+}
+
+/* ---- the first-open hint ---- */
+
+[data-v2-root] .v2-hint {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 8px;
+  background: var(--v2-card);
+  color: var(--v2-ink-2);
+  font: 400 12px/1.4 var(--v2-text);
+}
+
+[data-v2-root] .v2-hint p {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+[data-v2-root] .v2-hint-pane {
+  color: var(--v2-ink);
+  font-weight: 600;
+}
+
+[data-v2-root] .v2-hint button,
+[data-v2-root] .v2-help-panel button,
+[data-v2-root] .v2-moves button {
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 6px;
+  color: var(--v2-ink);
+  font-size: 12px;
+}
+
+[data-v2-root] .v2-desk-rail .v2-hint {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0 0 18px;
+}
+
+/* ---- Elsewhere, on the rail ---- */
+
+[data-v2-root] .v2-desk-elsewhere {
+  margin-top: 22px;
+}
+
+[data-v2-root] .v2-desk-elsewhere ul,
+[data-v2-root] .v2-help-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-v2-root] .v2-desk-elsewhere a {
+  display: block;
+  min-height: 24px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--v2-ink-3);
+  font-size: 12px;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+[data-v2-root] .v2-desk-elsewhere a:hover {
+  color: var(--v2-ink);
+}
+
+/* ---- the ? and its panel ---- */
+
+[data-v2-root] .v2-help {
+  position: relative;
+}
+
+[data-v2-root] .v2-help-rail {
+  margin-top: 18px;
+  padding: 0 8px;
+}
+
+[data-v2-root] .v2-help-button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 50%;
+  color: var(--v2-ink-2);
+  font: 600 15px/1 var(--v2-display);
+}
+
+[data-v2-root] .v2-help-button:hover,
+[data-v2-root] .v2-help-button[aria-expanded="true"] {
+  color: var(--v2-ink);
+  border-color: var(--v2-accent);
+}
+
+[data-v2-root] .v2-help-panel {
+  position: absolute;
+  z-index: 30;
+  width: min(320px, calc(100vw - 32px));
+  max-height: min(70dvh, 560px);
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 10px;
+  background: var(--v2-card);
+  color: var(--v2-ink-2);
+  font: 400 12px/1.45 var(--v2-text);
+}
+
+[data-v2-root] .v2-help-panel[hidden] {
+  display: none;
+}
+
+/* From the rail the panel opens beside it, fixed, because the rail scrolls and
+   would clip it; on the phone, under the button. */
+[data-v2-root] .v2-help-rail .v2-help-panel {
+  position: fixed;
+  bottom: 18px;
+  left: calc(var(--v2-rail-w) + 8px);
+}
+
+/* The rail is sticky, so it is a stacking context of its own and the frames,
+   drawn after it, would cover the panel: while the panel is open the rail is
+   lifted over them. */
+[data-v2-root] .v2-desk-rail:has(.v2-help-panel:not([hidden])) {
+  z-index: 30;
+}
+
+[data-v2-root] .v2-help-compact .v2-help-panel {
+  top: calc(100% + 6px);
+  right: 0;
+}
+
+[data-v2-root] .v2-help-title {
+  margin: 0 0 10px;
+  color: var(--v2-ink);
+  font: 600 15px/1.2 var(--v2-display);
+}
+
+[data-v2-root] .v2-help-panel h3 {
+  margin: 14px 0 4px;
+  color: var(--v2-ink-3);
+  font: 600 12px/1.2 var(--v2-display);
+}
+
+[data-v2-root] .v2-help-panel li {
+  margin: 2px 0;
+}
+
+[data-v2-root] .v2-help-panel a {
+  color: var(--v2-ink);
+}
+
+[data-v2-root] .v2-help-keys {
+  margin: 0;
+}
+
+[data-v2-root] .v2-help-keys div {
+  display: flex;
+  gap: 8px;
+  margin: 3px 0;
+}
+
+[data-v2-root] .v2-help-keys dt {
+  flex: none;
+  min-width: 52px;
+}
+
+[data-v2-root] .v2-help-keys dd {
+  margin: 0;
+}
+
+[data-v2-root] .v2-help-panel kbd {
+  padding: 0 5px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 4px;
+  color: var(--v2-ink);
+  font: 600 12px/1.5 var(--v2-display);
+}
+
+[data-v2-root] .v2-help-close {
+  margin-top: 14px;
+}
+
+/* ---- the three moves ---- */
+
+[data-v2-root] .v2-moves {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 16px 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--v2-accent);
+  border-radius: 10px;
+  background: var(--v2-card);
+  color: var(--v2-ink-2);
+  font: 400 15px/1.45 var(--v2-text);
+}
+
+[data-v2-root] .v2-moves:focus-visible {
+  outline: 2px solid var(--v2-accent);
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  [data-v2-root] .v2-moves {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 40;
+    width: 320px;
+    margin: 0;
+  }
+}
+
+[data-v2-root] .v2-moves-title {
+  margin: 0;
+  color: var(--v2-ink-3);
+  font: 600 12px/1.2 var(--v2-display);
+}
+
+[data-v2-root] .v2-moves-line {
+  margin: 0;
+  color: var(--v2-ink);
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+[data-v2-root] .v2-moves-other {
+  margin: 0;
+  font-size: 12px;
+}
+
+[data-v2-root] .v2-moves-dots {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-v2-root] .v2-moves-dots li {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--v2-edge);
+  transition: background-color var(--v2-quick) var(--v2-ease);
+}
+
+[data-v2-root] .v2-moves-dots li[data-state="done"],
+[data-v2-root] .v2-moves-dots li[data-state="now"] {
+  background: var(--v2-accent);
+}
+
+[data-v2-root] .v2-moves-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+[data-v2-root] .v2-moves .v2-moves-primary {
+  border-color: var(--v2-accent);
+  background: var(--v2-accent);
+  color: var(--v2-on-accent);
+}
+
+/* Touch targets: 44 px, as the frames' own buttons on a coarse pointer. */
+@media (pointer: coarse) {
+  [data-v2-root] .v2-hint button,
+  [data-v2-root] .v2-help-panel button,
+  [data-v2-root] .v2-moves button,
+  [data-v2-root] .v2-help-button,
+  [data-v2-root] .v2-desk-elsewhere a {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  [data-v2-root] .v2-help-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* In the phone's strip the ? is drawn 32 px, as tall as the line's first
+     half, and still takes a 44 px press: its ::before reaches 6 px out. */
+  [data-v2-root] .v2-guide-row .v2-help-compact .v2-help-button {
+    position: relative;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    min-height: 32px;
+  }
+
+  [data-v2-root] .v2-guide-row .v2-help-compact .v2-help-button::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+
+  [data-v2-root] .v2-headsup-compact .v2-headsup-row[data-row="now"] {
+    padding-right: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-v2-root] .v2-moves-dots li {
+    transition: none;
+  }
+}
+
+/* ---- stage 1 fix pass ---- */
+
+/* What the step on screen is about: outlined, never moved (no transform). */
+[data-v2-root] [data-moves-target] {
+  outline: 2px solid var(--v2-accent);
+  outline-offset: 3px;
+}
+
+/*
+ * On the phone the moves card is one short strip pinned above the phone bar,
+ * so the board (and Undo, in the Mind's own sticky bar) stays in sight under
+ * it. The keyboard's line and the dots are left out there.
+ */
+@media (max-width: 1023px) {
+  [data-v2-root] .v2-moves {
+    position: sticky;
+    bottom: 8px;
+    z-index: 40;
+    gap: 4px;
+    margin: 0 8px 8px;
+    padding: 8px 12px;
+  }
+
+  [data-v2-root] .v2-moves-dots {
+    display: none;
+  }
+
+  [data-v2-root] .v2-moves-actions {
+    margin-top: 0;
+  }
+}
+
+/* No keys to press on a touch screen: the help's key list is left out there. */
+@media (pointer: coarse) {
+  [data-v2-root] .v2-help-keys,
+  [data-v2-root] .v2-help-keys-head {
+    display: none;
+  }
+}
+
+/* ---- the practice board (practice.tsx): over the desk, never part of it ---- */
+
+[data-v2-root] .v2-practice {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  background: var(--v2-page);
+}
+
+[data-v2-root] .v2-practice-box {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--v2-page);
+}
+
+[data-v2-root] .v2-practice-head {
+  padding: 12px 16px 8px;
+}
+
+[data-v2-root] .v2-practice-head h2 {
+  margin: 0 0 2px;
+  color: var(--v2-ink);
+  font: 600 18px/1.2 var(--v2-display);
+}
+
+[data-v2-root] .v2-practice-head p {
+  margin: 0;
+  color: var(--v2-ink-2);
+  font: 400 12px/1.4 var(--v2-text);
+}
+
+/* The step sits above the board, in the flow, so it never covers a card. */
+[data-v2-root] .v2-practice .v2-moves {
+  position: static;
+  width: auto;
+  margin: 0 16px 8px;
+}
+
+/* The board reads its width from the nearest pane, as in a frame of the desk. */
+[data-v2-root] .v2-practice-board {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  container: v2-pane / inline-size;
+}
+
+/* A thought typed here would go nowhere, and room view is the whole desk's. */
+[data-v2-root] .v2-practice .v2-mind-tray > .v2-mind-field,
+[data-v2-root] .v2-practice [data-mind-room] {
+  display: none;
+}
+
+/* Brought into sight with its outline whole, and clear of the bar that sticks. */
+[data-v2-root] .v2-practice [data-moves-target] {
+  scroll-margin: 72px 0 16px;
+}
+
+@media (min-width: 1024px) {
+  [data-v2-root] .v2-practice {
+    place-items: center;
+    background: color-mix(in srgb, var(--v2-page) 82%, transparent);
+  }
+
+  [data-v2-root] .v2-practice-box {
+    width: min(960px, calc(100vw - 64px));
+    max-height: calc(100dvh - 48px);
+    overflow: hidden;
+    border: 1px solid var(--v2-edge);
+    border-radius: 12px;
+  }
+}
+
+[data-v2-root] .v2-help-hints summary {
+  min-height: 24px;
+  cursor: pointer;
+  color: var(--v2-ink);
+}
+
+[data-v2-root] .v2-help-hints b {
+  color: var(--v2-ink);
+  font-weight: 600;
+}
+
+[data-v2-root] .v2-help-panel .v2-help-replay + .v2-help-sample {
+  margin: 6px 0 0;
+}
+
+@media (pointer: coarse) {
+  [data-v2-root] .v2-help-hints summary {
+    min-height: 44px;
+    line-height: 44px;
+  }
+
+  [data-v2-root] .v2-help-elsewhere a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* "Got it" and the moves' buttons stay on one line beside a long hint. */
+[data-v2-root] .v2-hint button,
+[data-v2-root] .v2-moves button {
+  flex: none;
+  white-space: nowrap;
+}

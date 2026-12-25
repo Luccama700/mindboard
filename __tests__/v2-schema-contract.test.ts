@@ -63,9 +63,11 @@ import {
   toPlanRows,
   toRulesRow,
 } from "@/app/lib/v2/store/mappers";
+import { loadLiveDesk } from "@/app/lib/v2/live/desk";
 import { createSupabaseStores } from "@/app/lib/v2/store/supabase";
 import type { EngineUser } from "@/app/lib/v2/store/types";
 import type { Alert, Ask, Block, FeedRun } from "@/app/lib/v2/types";
+import type { Viewer } from "@/app/lib/v2/viewer";
 import { applyMigrations, createDatabase } from "../test/migrations/harness.mjs";
 
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -451,6 +453,36 @@ describe("engine/sources.ts and engine/probes.ts against the schema", () => {
         [...columns].sort(),
       );
     }
+  });
+});
+
+// The live desk reads the old app's tables on the person's own session: the same
+// question, a column that does not exist, would show there as "could not be read".
+describe("the live desk against the schema", () => {
+  it("sends only columns that exist, a joined table's included", async () => {
+    const { client, sent, rpcs } = recordingClient({});
+    await loadLiveDesk({ userId: USER, client } as unknown as Viewer, NOW, null, null);
+
+    const joined = sent.filter((entry) => entry.column.includes("("));
+    for (const entry of joined) {
+      const [, table, column] = /^(\w+)\((\w+)/.exec(entry.column) ?? [];
+      expect(columnsOf(table).has(column), entry.column).toBe(true);
+    }
+    // "groups(name, color)" is cut at its comma by the recorder; its tail is a column of groups.
+    const tails = sent.filter((entry) => entry.column.endsWith(")") && !entry.column.includes("("));
+    for (const entry of tails) expect(columnsOf("groups").has(entry.column.slice(0, -1)), entry.column).toBe(true);
+
+    const plain = sent.filter((entry) => !joined.includes(entry) && !tails.includes(entry));
+    expect(unknownColumns(plain)).toEqual([]);
+    expect(tablesOf(sent)).toEqual(expect.arrayContaining(["tasks", "groups", "user_settings", "v2_rules", "accounts"]));
+    // The forecast's own questions are in here too: one refused, and no forecast is drawn.
+    expect(tablesOf(sent)).toEqual(
+      expect.arrayContaining(["balance_changes", "recurring_expenses", "income_sources", "spend_overrides", "inventory_items", "inventory_usages"]),
+    );
+    expect(sent.map((entry) => `${entry.table}.${entry.column}`)).toContain("user_settings.shopping_day");
+    // Read only.
+    expect(sent.filter((entry) => entry.how === "payload")).toEqual([]);
+    expect(rpcs).toEqual([]);
   });
 });
 

@@ -13,12 +13,24 @@ import {
 import { DESK_COPY } from "@/app/lib/v2/view/desk";
 import { AppearanceTrigger } from "../_components/appearance-root";
 import { useDeskData } from "./desk-data-provider";
-import { LayoutMenu, type OnLayout } from "./layout-menu";
+import { ZoneNote } from "./zone-note";
+import { LayoutMenu, type LayoutUndo, type OnLayout } from "./layout-menu";
+import { HEADS_UP_SLOT } from "./heads-up";
+import { OLD_APP_PATH } from "@/app/lib/v2/desk-address";
+import { OldAppLink } from "./old-app-link";
+import { ELSEWHERE, HELP_COPY } from "./tutorial/copy";
+import { HelpButton } from "./tutorial/help";
 import { deskHref } from "./use-tiles";
 import { SCREEN_CLASSES, type DeskStage } from "./workspace";
 
-/** The pane list's groups, in the order the rail shows them, with their names. */
+/**
+ * The pane list's groups, in the order the rail shows them, with their names.
+ * The Mind's comes first, as the Mind layout will on the rail: it is how a big
+ * screen opens the Mind pane while that layout is off (stage 1a), the same as
+ * the phone's Arrange list, which lists every pane.
+ */
 const GROUPS: ReadonlyArray<{ group: PaneGroup; name: string }> = [
+  { group: "mind", name: DESK_COPY.groupMind },
   { group: "day", name: DESK_COPY.groupDay },
   { group: "quests", name: DESK_COPY.groupQuests },
   { group: "money", name: DESK_COPY.groupMoney },
@@ -115,6 +127,7 @@ export function DeskNotes({ where }: { where: "rail" | "compact" }) {
       {lines.map((line, index) => (
         <p key={`${index}-${line}`}>{line}</p>
       ))}
+      <ZoneNote />
     </div>
   );
 }
@@ -140,9 +153,29 @@ function railName(title: string, short: string) {
 }
 
 /**
- * The rail, from 1024px: the layouts, the panes by group with a mark on the
- * ones open in the layout on screen, the notes, and the appearance panel at its
- * foot.
+ * The old pages, as plain links, until they become panes (PLAN.md section 7):
+ * nothing is lost when the desk is the front page. The old app's first page is
+ * not listed again: its own link stands right under the layouts.
+ */
+export function Elsewhere() {
+  return (
+    <div className="v2-desk-elsewhere">
+      <h2 className="v2-desk-rail-head">{HELP_COPY.elsewhereHead}</h2>
+      <ul>
+        {ELSEWHERE.filter((page) => page.href !== OLD_APP_PATH).map((page) => (
+          <li key={page.href}>
+            <a href={page.href}>{page.title}</a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The rail, from 1024px: the heads-up line, the layouts, the panes by group
+ * with a mark on the ones open in the layout on screen, Elsewhere, the notes,
+ * the ?, and the appearance panel at its foot.
  *
  * The marks are written for both tiled classes (`data-open`) and desk.css shows
  * the class that applies, because the server cannot know which it is. Each pane
@@ -158,6 +191,7 @@ export function DeskRail({
   onOpen,
   onPane,
   onLayout,
+  undo = null,
 }: {
   set: TileSet;
   stage: DeskStage;
@@ -167,16 +201,22 @@ export function DeskRail({
   onOpen(layout: LayoutId): void;
   onPane?(pane: PaneId, pressed: HTMLElement): void;
   onLayout?: OnLayout;
+  /** What Undo would take back on the layout on screen: shown at the top of the layouts. */
+  undo?: LayoutUndo | null;
 }) {
+  const { mind } = useDeskData();
   return (
     <nav className="v2-desk-rail" aria-label={DESK_COPY.rail}>
+      <div className={HEADS_UP_SLOT} />
       <LayoutMenu
         set={set}
         cls={cls}
         where="rail"
         onLayout={onLayout ?? NO_LAYOUT}
+        undo={undo}
         links={<LayoutLinks set={set} date={date} week={week} onOpen={onOpen} className="v2-desk-layouts" />}
       />
+      <OldAppLink />
       <h2 className="v2-desk-rail-head v2-desk-panes-head">{DESK_COPY.panes}</h2>
       {GROUPS.map(({ group, name }) => (
         <div key={group} className="v2-desk-group">
@@ -207,7 +247,9 @@ export function DeskRail({
           </ul>
         </div>
       ))}
+      <Elsewhere />
       <DeskNotes where="rail" />
+      <HelpButton where="rail" sample={mind !== null && mind.sample === true} />
       <AppearanceTrigger variant="rail" />
     </nav>
   );

@@ -8,30 +8,14 @@ import {
   VaultConnectionError,
   type VaultCorpus,
 } from "@/app/lib/brain/vault";
+import { folderSections } from "@/app/lib/brain/folders";
 import { noteHref } from "@/app/lib/brain/parse";
 import { NoteView } from "./_components/note-view";
 import { RefreshButton } from "./_components/refresh-button";
 import { VaultSettingsForm } from "./_components/vault-settings-form";
 
-const FOLDER_ORDER = [
-  "People",
-  "Projects",
-  "Areas",
-  "Topics",
-  "Journal",
-  "Archive",
-];
-
 function FolderListing({ corpus }: { corpus: VaultCorpus }) {
-  const rootNotes = (corpus.folders.get("") ?? []).filter(
-    (note) => note.path !== "Home.md",
-  );
-  const sections = [
-    ...(rootNotes.length > 0 ? [["root", rootNotes] as const] : []),
-    ...FOLDER_ORDER.map(
-      (folder) => [folder, corpus.folders.get(folder) ?? []] as const,
-    ),
-  ];
+  const sections = folderSections(corpus.folders);
 
   return (
     <section className="mt-12" data-tour="brain-notes">
@@ -53,6 +37,9 @@ function FolderListing({ corpus }: { corpus: VaultCorpus }) {
                   <li key={note.path}>
                     <Link
                       href={noteHref(note.path)}
+                      // The list can hold over a thousand notes: load one when it
+                      // is opened, not every row that scrolls past.
+                      prefetch={false}
                       className="flex items-center justify-between gap-3 min-h-11 border-b border-line text-sm hover:text-accent transition-colors"
                     >
                       <span>{note.title}</span>

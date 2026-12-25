@@ -2,36 +2,54 @@
 //
 // TWO RULES THIS FILE EXISTS TO HOLD, the same two as today.ts:
 //
-//  1. The pane branches on nothing and measures nothing. Every fraction, every
-//     column and every word it draws is decided here, where it can be tested
-//     without a browser.
+//  1. The pane branches on nothing and measures one thing only, the height of
+//     an hour (see "THE ONE NUMBER THE PANE MEASURES" below). Every fraction,
+//     every column and every word it draws is decided here, where it can be
+//     tested without a browser.
 //  2. Every static string the calendar prints lives in CALENDAR_COPY, which is
 //     what makes the copy rules (no em dash, no en dash) walkable by a test.
 //
-// IT PLACES NOTHING ITSELF. Which day a thing belongs to, how tall it is and
-// which column it takes when things overlap all come from `layoutDay` and
-// `layoutAllDay` in the calendar engine, which already hold the hard rules: a
-// minute on the grid is a WALL CLOCK minute (so 09:00 is nine hours down a
-// daylight saving day as well), membership of a day is decided on instants
-// against the day's two midnights (so an event ending at exactly midnight is not
-// drawn again at the top of the next morning), and the fifteen minute floor is
-// applied before overlap is judged. This file maps their minutes onto the window
-// the screen is drawing and adds the words. Nothing below recomputes any of it.
+// IT DECIDES NO DAY AND NO TIME ITSELF. Which day a thing belongs to and how
+// tall it is come from `layoutDay` and `layoutAllDay` in the calendar engine,
+// which already hold the hard rules: a minute on the grid is a WALL CLOCK minute
+// (so 09:00 is nine hours down a daylight saving day as well), membership of a
+// day is decided on instants against the day's two midnights (so an event ending
+// at exactly midnight is not drawn again at the top of the next morning), and
+// the fifteen minute floor is applied first. This file maps their minutes onto
+// the window the screen is drawing, adds the words, and deals the overlap
+// columns once more on the DRAWN height (see `packDrawn`), which is the one
+// thing the engine cannot know.
 //
-// THE WINDOW IS WIDENED, NEVER NARROWED, AND ONLY BY THE CALENDAR. The rules say
-// which hours a day normally spans, and that is where the grid starts; then
-// every EVENT of the week is let into it. An event at 23:55 is fifteen minutes
-// tall by the floor above, so it ends at 00:10 the next morning and the window
-// runs to minute 1500: a grid of 25 rows, the last of them labelled 24:00. That
-// is on purpose. A window that stopped at midnight would have to draw that chip
-// three minutes tall or outside itself, and both are worse than one odd looking
-// row.
+// THE WINDOW IS 08:00 TO MIDNIGHT, AND EVENTS DO NOT STRETCH IT. It used to be
+// widened for every event of the week, so one event that ran on past midnight
+// pulled all seven columns back to 00:00, and the owner's week read as squished
+// by the night hours (18 Nov). Now the window starts at 08:00, or at the hour of
+// the week's earliest wake when that is earlier (so the now line is on the grid
+// from the moment the day starts), and it ends at midnight. An event that runs
+// past either edge is cut there and marked as running on, and one wholly before
+// the window is drawn as a short chip at its top edge, marked the same way, with
+// its own times in its words. Nothing on the day is ever left off the grid.
 //
-// A BLOCK THE PLANNER PLACED NEVER MOVES IT. A block is drawn inside the window
-// and cut at its edge, and one wholly outside it is not drawn on the calendar at
-// all (it is still on the day's own line). Let in like an event, one block at
-// 00:10 on the morning after pulled the start of all seven columns back to
-// midnight.
+// A CHIP IS NEVER A SLIVER, AND NEVER PAINTS OVER A NEIGHBOUR. The stylesheet
+// draws every chip at least CHIP_MIN_PX tall. A fifteen minute event at the
+// thinnest hour the canvas allows (HOUR_MIN_PX) would be 7px, so the columns are
+// dealt on the time that 22px stands for at the hour height the grid is really
+// drawn at (`chipFloorMinutes`): two short things close together go side by
+// side instead of on top of each other.
+//
+// THE ONE NUMBER THE PANE MEASURES is that hour height, and it is all it
+// measures: the view still decides every column. Dealt on the thinnest hour
+// alone, every 22px of chip stood for 48 minutes, so an ordinary morning of back
+// to back half hour meetings zig-zagged in two half width columns on a desk
+// whose hours are 50px tall, where each chip is 25px and touches nothing (23
+// Dec). Until the pane has measured (on the server, on the first render, in an
+// agenda, in a test with no layout) the deal is on HOUR_MIN_PX, which is never
+// wrong about overlap, only cautious.
+//
+// A BLOCK THE PLANNER PLACED NEVER MOVES IT, and it is not drawn on the calendar
+// at all when it lies wholly outside the window (it is still on the day's own
+// line). Let in like an event, one block at 00:10 on the morning after pulled
+// the start of all seven columns back to midnight.
 //
 // TODAY IS THE PLANNING DATE, handed over by the source, never read off the
 // clock. The planner keeps the previous day until lights out, which can be after
@@ -48,7 +66,6 @@ import { zonedClockMinutes, zonedDateKey } from "@/app/lib/snapshots/zoned-time"
 import { layoutAllDay, layoutDay, weekOf } from "@/app/lib/v2/calendar/grid";
 import {
   MINUTES_PER_DAY,
-  MIN_EVENT_MINUTES,
   type AllDayPlaced,
   type CalEvent,
   type TimedPlaced,
@@ -61,6 +78,7 @@ import {
   wallMinutes,
   weekdayOf,
 } from "@/app/lib/v2/plan/day";
+import { PLANNED_TASK_PREFIX } from "@/app/lib/v2/plan/plan-for";
 import type { DateKey, Instant, PlannerRules } from "@/app/lib/v2/types";
 import { clockLabel, dayLabel, timeRangeLabel, weekLabel } from "@/app/lib/v2/view/format";
 import type {
@@ -74,6 +92,8 @@ export interface PlannedBlock {
   title: string;
   start: Instant;
   end: Instant;
+  /** The task it is for, when it is for one: room view hides a private task's title. */
+  taskId?: string | null;
 }
 
 export interface CalendarChip {
@@ -83,6 +103,13 @@ export interface CalendarChip {
   /** "13:00 to 14:00". */
   time: string;
   calendar: string | null; // the calendar's label; null for a planned block
+  /**
+   * The calendar the event comes from, by id; null for a planned block. Read
+   * by the desk to match a block to a concern by data, never by title.
+   */
+  calendarId: string | null;
+  /** The task a planned block is for, or that a task with its own time is, by id; null for any other event. */
+  taskId: string | null;
   color: string | null; // the calendar's colour; null takes the accent
   location: string | null;
   /** Fractions of the visible window: 0 is its top, 1 its bottom. */
@@ -123,6 +150,8 @@ export interface CalendarAllDaySpan {
   /** The event, always, cut or not. This is the one to match an event by. */
   eventId: string;
   title: string;
+  /** The calendar the event comes from, by id. */
+  calendarId: string;
   color: string | null;
   firstIndex: number;
   lastIndex: number;
@@ -133,6 +162,8 @@ export interface CalendarAllDaySpan {
 
 export interface CalendarView {
   weekLabel: string;
+  /** The near days alone ("24 to 26 December"): the heading of the three day layout. */
+  nearLabel: string;
   days: CalendarDayView[];
   allDay: CalendarAllDaySpan[];
   allDayRows: number;
@@ -160,6 +191,8 @@ export interface CalendarView {
 export const CALENDAR_COPY = {
   heading: "Calendar",
   planned: "Planned",
+  /** What a task with a time of its own is under, beside the real calendars. */
+  tasks: "Tasks",
   /** A day this source has no calendar data for. Never "nothing on". */
   notCovered: "Not in this copy",
   nothing: "Nothing on the calendar",
@@ -183,10 +216,62 @@ export const CALENDAR_COPY = {
  */
 const UNKNOWN_CALENDAR = "Calendar";
 
+/**
+ * The id tasks with a time of their own are listed under, as if on one calendar
+ * (compose/timed.ts). No calendar of Google's has it.
+ */
+export const TASKS_CALENDAR = "v2-tasks";
+
 /** The marker on a planned block's stand-in event. It never reaches the view. */
 const PLANNED_CALENDAR = "planned-block";
 
 const MINUTES_PER_HOUR = 60;
+
+/** Where the grid starts unless a wake is earlier: 08:00. */
+export const CALENDAR_FROM_MINUTE = 8 * MINUTES_PER_HOUR;
+/** Where the grid ends: midnight. Nothing stretches it. */
+export const CALENDAR_TO_MINUTE = MINUTES_PER_DAY;
+/** The thinnest hour the canvas draws, in px. calendar.css holds the same number. */
+export const HOUR_MIN_PX = 28;
+/** The least a chip is drawn, in px. calendar.css holds the same number. */
+export const CHIP_MIN_PX = 22;
+/**
+ * The minutes CHIP_MIN_PX stands for at the thinnest hour, rounded up: the
+ * height the overlap columns are dealt on. A chip's drawn bottom is its top
+ * plus 1px plus at least 22px, and the next chip in its column starts 1px below
+ * its own top, so 22px of hour is all the room a chip needs. 48 minutes.
+ */
+export const CHIP_FLOOR_MINUTES = Math.ceil((CHIP_MIN_PX * MINUTES_PER_HOUR) / HOUR_MIN_PX);
+/**
+ * How far from the bottom of the window a chip has to start before the
+ * stylesheet lifts it to fit, at the thinnest hour, rounded up. The lifted chip
+ * sits CHIP_MIN_PX + 1 above the bottom, and the chip above it in its column
+ * may end 1px below its own floor, so 24px of hour: 52 minutes.
+ */
+export const CHIP_LIFT_MINUTES = Math.ceil(((CHIP_MIN_PX + 2) * MINUTES_PER_HOUR) / HOUR_MIN_PX);
+
+/**
+ * The hour height the columns are dealt on: what the pane measured, rounded
+ * down to a whole px (so a fraction can only make the deal more cautious), and
+ * never under HOUR_MIN_PX, which the stylesheet guarantees. Anything that is
+ * not a real measurement (none yet, 0 from a hidden grid, NaN) is HOUR_MIN_PX.
+ */
+export function dealtHourPx(measured: number | null | undefined): number {
+  if (measured === null || measured === undefined || !Number.isFinite(measured)) {
+    return HOUR_MIN_PX;
+  }
+  return Math.max(HOUR_MIN_PX, Math.floor(measured));
+}
+
+/** The minutes CHIP_MIN_PX stands for at `hourPx`, rounded up. 48 at 28px. */
+export function chipFloorMinutes(hourPx: number = HOUR_MIN_PX): number {
+  return Math.ceil((CHIP_MIN_PX * MINUTES_PER_HOUR) / dealtHourPx(hourPx));
+}
+
+/** CHIP_LIFT_MINUTES at `hourPx`, rounded up. 52 at 28px. */
+export function chipLiftMinutes(hourPx: number = HOUR_MIN_PX): number {
+  return Math.ceil(((CHIP_MIN_PX + 2) * MINUTES_PER_HOUR) / dealtHourPx(hourPx));
+}
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 /** How many days the narrow grid shows. */
 const NEAR_DAYS = 3;
@@ -420,7 +505,15 @@ function asEvent(block: PlannedBlock): CalEvent {
 export function buildCalendarView(
   data: CalendarScreenData,
   planned: readonly PlannedBlock[],
+  options: {
+    /**
+     * The height of one hour of the grid as the pane measured it, in px. Left
+     * out (or not a real measurement) the columns are dealt on HOUR_MIN_PX.
+     */
+    hourPx?: number | null;
+  } = {},
 ): CalendarView {
+  const hourPx = dealtHourPx(options.hourPx);
   const zone = data.timeZone;
   const covered = new Set(data.covered);
   // The FIRST entry for an id wins, here and in the legend. A folder can list
@@ -439,59 +532,35 @@ export function buildCalendarView(
   // identity, which `layoutDay` preserves.
   const standIns = planned.map(asEvent);
   const isPlanned = new Set<CalEvent>(standIns);
+  const taskOf = new Map(standIns.map((event, index) => [event, planned[index].taskId ?? null]));
   const events = data.events.filter((event) => !event.allDay);
 
-  // Laid out first, measured second: the window has to make room for every
-  // event before anything can be turned into a fraction of it. Measured on the
-  // EVENTS only (a laid out event's minutes do not depend on what it shares its
-  // column with), so a planned block can never move the window.
-  const laidOut = new Map<DateKey, TimedPlaced[]>();
-  for (const date of data.week) {
-    laidOut.set(
-      date,
-      covered.has(date) ? layoutDay([...events, ...standIns], date, zone).timed : [],
-    );
-  }
-
-  let earliest = data.dayWindow.fromMinute;
-  let latest = data.dayWindow.toMinute;
-  for (const day of laidOut.values()) {
-    for (const item of day) {
-      if (isPlanned.has(item.event)) continue;
-      earliest = Math.min(earliest, item.startMinute);
-      latest = Math.max(latest, item.endMinute);
-    }
-  }
-  const fromMinute = Math.floor(earliest / MINUTES_PER_HOUR) * MINUTES_PER_HOUR;
-  const toMinute = Math.max(
-    Math.ceil(latest / MINUTES_PER_HOUR) * MINUTES_PER_HOUR,
-    fromMinute + MINUTES_PER_HOUR,
-  );
+  // The window: 08:00, or the hour of the earliest wake when that is earlier,
+  // to midnight. Never moved by an event or a block.
+  const fromMinute =
+    Math.floor(Math.min(CALENDAR_FROM_MINUTE, data.dayWindow.fromMinute) / MINUTES_PER_HOUR) *
+    MINUTES_PER_HOUR;
+  const toMinute = CALENDAR_TO_MINUTE;
   const span = toMinute - fromMinute;
+  const window = { fromMinute, toMinute, span };
 
   // A block wholly outside the window is not drawn, and it is taken out BEFORE
   // the columns are dealt: left in, it would still take a column from an event
-  // it is never drawn beside. Only such a day is laid out again.
-  const placed = new Map<DateKey, TimedPlaced[]>();
-  for (const [date, items] of laidOut) {
-    const outside = new Set(
-      items
-        .filter(
-          (item) =>
-            isPlanned.has(item.event) &&
-            (item.endMinute <= fromMinute || item.startMinute >= toMinute),
-        )
-        .map((item) => item.event),
-    );
+  // it is never drawn beside. An event is never taken out.
+  const placed = new Map<DateKey, DrawnPlaced[]>();
+  for (const date of data.week) {
+    const items = covered.has(date) ? layoutDay([...events, ...standIns], date, zone).timed : [];
     placed.set(
       date,
-      outside.size === 0
-        ? items
-        : layoutDay(
-            [...events, ...standIns.filter((standIn) => !outside.has(standIn))],
-            date,
-            zone,
-          ).timed,
+      packDrawn(
+        items.filter(
+          (item) =>
+            !isPlanned.has(item.event) ||
+            (item.endMinute > fromMinute && item.startMinute < toMinute),
+        ),
+        window,
+        hourPx,
+      ),
     );
   }
 
@@ -524,7 +593,7 @@ export function buildCalendarView(
     covered: covered.has(date),
     near: index >= nearFrom && index < nearFrom + NEAR_DAYS,
     chips: (placed.get(date) ?? []).map((item) =>
-      chipOf(item, isPlanned.has(item.event), byId, { fromMinute, toMinute, span }, zone),
+      chipOf(item, isPlanned.has(item.event), byId, window, zone, taskOf.get(item.event) ?? null),
     ),
     // No guard for an uncovered day: the spans were cut to the covered days
     // above, so a title can only reach a day the source speaks for.
@@ -533,11 +602,13 @@ export function buildCalendarView(
 
   return {
     weekLabel: weekLabel(data.week),
+    nearLabel: weekLabel(days.filter((day) => day.near).map((day) => day.date)),
     days,
     allDay: spans.map((item) => ({
       id: item.id,
       eventId: item.event.id,
       title: item.event.title,
+      calendarId: item.event.calendarId,
       color: byId.get(item.event.calendarId)?.color ?? null,
       firstIndex: item.firstIndex,
       lastIndex: item.lastIndex,
@@ -551,7 +622,7 @@ export function buildCalendarView(
     hours: hourLines(fromMinute, toMinute),
     nowTop:
       todayIndex !== -1 && covered.has(today)
-        ? nowTopOf(data.now, today, { fromMinute, span }, zone)
+        ? nowTopOf(data.now, today, window, zone)
         : null,
     nowLabel: maybeInstantMs(data.now) === null ? "" : clockLabel(data.now, zone),
     legend: legendOf(drawnCalendarIds(data.week, placed, isPlanned, spans), data.calendars),
@@ -677,25 +748,120 @@ function allDayTitles(spans: readonly AllDayPlaced[], days: number): string[][] 
 }
 
 /**
+ * A laid out thing with its overlap columns dealt again on its drawn height.
+ *
+ * `drawnStart` and `drawnEnd` are minutes of the day, inside the window: the
+ * stretch of the grid the chip can cover at the hour height it is dealt on,
+ * once it has been cut to the window and given `chipFloorMinutes` (48 at the
+ * thinnest hour). A chip the stylesheet may lift to fit at the bottom of the
+ * window (one starting within `chipLiftMinutes` of it) has its stretch lifted
+ * with it.
+ */
+interface DrawnPlaced extends TimedPlaced {
+  drawnStart: number;
+  drawnEnd: number;
+}
+
+/**
+ * The day's overlap columns, dealt on what is DRAWN rather than on the times.
+ *
+ * The same greedy deal as `layoutDay` (start order, the longer first, then the
+ * id), on the drawn stretch instead of the laid out minutes. The engine's deal
+ * is right about time; this one is right about pixels, and pixels are what can
+ * paint over each other. Two things that overlap in time also overlap here,
+ * because a drawn stretch is never shorter than the time it stands for inside
+ * the window.
+ */
+export function packDrawn(
+  items: readonly TimedPlaced[],
+  window: { fromMinute: number; toMinute: number },
+  hourPx: number = HOUR_MIN_PX,
+): DrawnPlaced[] {
+  const floor = chipFloorMinutes(hourPx);
+  const lift = chipLiftMinutes(hourPx);
+  const drawn = items.map((item) => {
+    let start = Math.min(Math.max(item.startMinute, window.fromMinute), window.toMinute);
+    // Near the bottom the stylesheet lifts the chip to fit; so does its stretch.
+    if (start > window.toMinute - lift) {
+      start = Math.max(window.fromMinute, window.toMinute - lift);
+    }
+    const end = Math.min(
+      window.toMinute,
+      Math.max(Math.min(item.endMinute, window.toMinute), start + floor),
+    );
+    return { ...item, drawnStart: start, drawnEnd: end };
+  });
+
+  drawn.sort(
+    (a, b) =>
+      a.drawnStart - b.drawnStart ||
+      b.drawnEnd - b.drawnStart - (a.drawnEnd - a.drawnStart) ||
+      a.startMinute - b.startMinute ||
+      (a.event.id < b.event.id ? -1 : a.event.id > b.event.id ? 1 : 0),
+  );
+
+  const out: DrawnPlaced[] = [];
+  let cluster: DrawnPlaced[] = [];
+  let columns: number[] = [];
+  let clusterEnd = Number.NEGATIVE_INFINITY;
+  const close = () => {
+    for (const item of cluster) item.columnCount = columns.length;
+    out.push(...cluster);
+    cluster = [];
+    columns = [];
+    clusterEnd = Number.NEGATIVE_INFINITY;
+  };
+  for (const item of drawn) {
+    if (item.drawnStart >= clusterEnd) close();
+    let column = columns.findIndex((end) => end <= item.drawnStart);
+    if (column === -1) {
+      column = columns.length;
+      columns.push(item.drawnEnd);
+    } else {
+      columns[column] = item.drawnEnd;
+    }
+    const placedItem = { ...item, column, columnCount: 1 };
+    cluster.push(placedItem);
+    clusterEnd = Math.max(clusterEnd, item.drawnEnd);
+  }
+  close();
+  // Start order for the list a screen reader walks, as the engine gives it.
+  out.sort(
+    (a, b) =>
+      a.startMinute - b.startMinute ||
+      b.endMinute - b.startMinute - (a.endMinute - a.startMinute) ||
+      (a.event.id < b.event.id ? -1 : a.event.id > b.event.id ? 1 : 0),
+  );
+  return out;
+}
+
+/** The task behind an event of TASKS_CALENDAR: its id is the engine's `task:` and the task's own. */
+function taskIdOf(eventId: string): string | null {
+  return eventId.startsWith(PLANNED_TASK_PREFIX) ? eventId.slice(PLANNED_TASK_PREFIX.length) : null;
+}
+
+/**
  * One laid out thing as a chip, cut to the window.
  *
- * Only a planned block is ever cut (the window was widened for every event), and
- * a cut edge is flagged as running on past it, which is the same square edge the
- * pane already draws for something that runs past midnight.
+ * A cut edge is flagged as running on past it, which is the same square edge
+ * the pane already draws for something that runs past midnight. A thing wholly
+ * before the window is cut to nothing at its top edge: the stylesheet still
+ * draws it CHIP_MIN_PX tall, square at the top, and its words keep its own
+ * times.
  */
 function chipOf(
-  item: TimedPlaced,
+  item: DrawnPlaced,
   planned: boolean,
   byId: Map<string, ScreenCalendar>,
   window: { fromMinute: number; toMinute: number; span: number },
   timeZone: string,
+  taskId: string | null,
 ): CalendarChip {
   const { event } = item;
   const calendar = planned ? undefined : byId.get(event.calendarId);
-  const start = Math.max(item.startMinute, window.fromMinute);
-  const end = Math.min(item.endMinute, window.toMinute);
+  const start = Math.min(Math.max(item.startMinute, window.fromMinute), window.toMinute);
+  const end = Math.max(Math.min(item.endMinute, window.toMinute), start);
   const top = Math.min(1, Math.max(0, (start - window.fromMinute) / window.span));
-  const minutes = Math.max(end - start, MIN_EVENT_MINUTES);
   return {
     id: event.id,
     kind: planned ? "planned" : "event",
@@ -704,14 +870,21 @@ function chipOf(
     // is when the thing happens, even where the grid had to cut it off.
     time: timeRangeLabel(event.start, event.end, timeZone),
     calendar: planned ? null : (calendar?.label ?? UNKNOWN_CALENDAR),
+    calendarId: planned ? null : event.calendarId,
+    taskId: event.calendarId === TASKS_CALENDAR ? taskIdOf(event.id) : taskId,
     color: planned ? null : (calendar?.color ?? null),
     location: event.location,
     top,
-    height: Math.min(minutes / window.span, 1 - top),
+    // The time it covers inside the window. The stylesheet never draws it under
+    // CHIP_MIN_PX, and the columns above were dealt with that in mind.
+    height: Math.min((end - start) / window.span, 1 - top),
     column: item.column,
     columnCount: item.columnCount,
     continuesBefore: item.continuesBefore || item.startMinute < window.fromMinute,
-    continuesAfter: item.continuesAfter || item.endMinute > window.toMinute,
+    // The window always ends at midnight, where the engine already says what
+    // runs on. A laid out end past it is only the fifteen minute floor on a
+    // thing at 23:50 or later, which does NOT run on, so it is not read here.
+    continuesAfter: item.continuesAfter,
     recurring: event.recurring,
   };
 }

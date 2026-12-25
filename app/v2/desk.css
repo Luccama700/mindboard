@@ -71,6 +71,27 @@
   height: 100%;
 }
 
+/* THE LIST OF DAYS IS THE EXCEPTION. Under 480px of its own width the calendar is
+   a list (calendar.css), and there the heading, the week's buttons and the names
+   over it took all of a phone's height: the days had what was left, which with
+   eleven calendars was nothing. So the pane's own scroller holds all of it, and
+   the list has none. 504px is 480 and this box's inline padding.
+   The names of the calendars go: every event in the list says its own. */
+@container v2-pane (width < 504px) {
+  [data-v2-root] .v2-pane-body > .v2-cal {
+    height: auto;
+  }
+
+  [data-v2-root] .v2-pane-body > .v2-cal > .v2-cal-agenda {
+    flex: none;
+    overflow: visible;
+  }
+
+  [data-v2-root] .v2-pane-body > .v2-cal .v2-cal-legend {
+    display: none;
+  }
+}
+
 /* ------------------------------------------------------------- what a body is */
 
 /* The day's own pane: its header, the energy answer and the line, as one column
@@ -96,7 +117,7 @@
 /* One quiet sentence in place of a body: a pane that is not built yet. */
 [data-v2-root] .v2-pane-note {
   color: var(--v2-ink-2);
-  font-size: 14px;
+  font-size: 15px;
   text-wrap: pretty;
 }
 
@@ -115,7 +136,7 @@
 
 [data-v2-root] .v2-gallery-line {
   color: var(--v2-ink-3);
-  font: 600 13px/1.2 var(--v2-display);
+  font: 600 12px/1.2 var(--v2-display);
   font-variant-numeric: tabular-nums;
 }
 
@@ -307,8 +328,9 @@
 
 /* QUIET UNTIL ASKED FOR. A header's controls are drawn only while the header
    is hovered or holds the focus, at once (no fade); a touch screen has no
-   hover, so there they are always drawn. They keep their place at rest, so
-   nothing moves when they appear. */
+   hover, so there they are always drawn, as they are on any screen whose main
+   pointer is a finger. They keep their place at rest, so nothing moves when
+   they appear. */
 [data-v2-root] .v2-frame-close,
 [data-v2-root] .v2-frame-max {
   position: relative;
@@ -347,7 +369,7 @@
   opacity: 1;
 }
 
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
   [data-v2-root] .v2-frame-close,
   [data-v2-root] .v2-frame-max {
     opacity: 1;
@@ -477,7 +499,7 @@
   border-radius: 6px;
   text-align: left;
   color: var(--v2-ink-2);
-  font: 500 13px/1.2 var(--v2-display);
+  font: 500 12px/1.2 var(--v2-display);
   overflow-wrap: anywhere;
 }
 
@@ -559,7 +581,7 @@
   border-radius: 6px;
   background: var(--v2-card);
   color: var(--v2-ink);
-  font: 600 11px/1.3 var(--v2-display);
+  font: 600 12px/1.3 var(--v2-display);
 }
 
 /* The gap a divider is dragged in. Nothing is drawn at rest: the page shows
@@ -686,10 +708,18 @@
   text-wrap: pretty;
 }
 
+/* The one press in the notes: a full target, in the line's own ink. */
+[data-v2-root] .v2-zone-note a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v2-ink);
+}
+
 [data-v2-root] .v2-desk-notes-compact {
   flex: none;
   padding: 10px 16px;
-  font-size: 13px;
+  font-size: 12px;
   border-bottom: 1px solid var(--v2-edge);
 }
 
@@ -794,25 +824,46 @@
   display: flex;
   flex: none;
   align-items: stretch;
-  padding: 0 10px calc(8px + env(safe-area-inset-bottom));
+  /* 6px a side, not 10: the tabs keep their own 8px, and Money's first three
+     tabs, More and Arrange then fit a 390px phone (373px of 378). */
+  padding: 0 6px calc(8px + env(safe-area-inset-bottom));
   background: var(--v2-card);
   border-top: 1px solid var(--v2-edge);
 }
 
-[data-v2-root] .v2-desk-bar-tabs {
+/* THE ONE STRIP THAT SCROLLS: the tabs, More and Arrange, in that order. Arrange
+   is its last item, so a strip too long for the phone scrolls to it instead of
+   drawing it over the last tab. Not positioned, and neither is anything in it
+   that holds a list: the lists of More and Arrange are placed against the bar,
+   so the strip's overflow never cuts them. */
+[data-v2-root] .v2-desk-bar-scroll {
   display: flex;
   flex: 1 1 auto;
+  align-items: stretch;
   min-width: 0;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 
+[data-v2-root] .v2-desk-bar-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+[data-v2-root] .v2-desk-bar-tabs {
+  display: flex;
+  flex: 1 0 auto;
+}
+
+/* 8px a side, not 12: Today's four tabs, More and Arrange then fit a 390px
+   phone without scrolling. Each stays at least 44px wide. Wider names (Money's)
+   are not squeezed: the bar draws fewer tabs and More holds the rest. */
 [data-v2-root] .v2-desk-bar-tabs button {
   position: relative;
   flex: 1 0 auto;
   min-width: 44px;
   min-height: 52px;
-  padding: 0 12px;
+  padding: 0 8px;
   white-space: nowrap;
   color: var(--v2-ink-3);
   font: 600 15px/1 var(--v2-display);
@@ -826,8 +877,8 @@
   content: "";
   position: absolute;
   top: 0;
-  left: 10px;
-  right: 10px;
+  left: 8px;
+  right: 8px;
   height: 3px;
   border-radius: 0 0 2px 2px;
   background: var(--v2-accent);
@@ -847,7 +898,7 @@
 [data-v2-root] .v2-desk-rail-head {
   margin: 0 8px 6px;
   color: var(--v2-ink-3);
-  font: 600 11px/1.2 var(--v2-display);
+  font: 600 12px/1.2 var(--v2-display);
   letter-spacing: 0.02em;
 }
 
@@ -877,7 +928,7 @@
   padding: 0 8px;
   border-radius: 8px;
   color: var(--v2-ink-2);
-  font: 600 14px/1.15 var(--v2-display);
+  font: 600 15px/1.15 var(--v2-display);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
@@ -905,7 +956,7 @@
 [data-v2-root] .v2-desk-group h3 {
   margin: 12px 8px 2px;
   color: var(--v2-ink-3);
-  font: 600 11px/1.2 var(--v2-display);
+  font: 600 12px/1.2 var(--v2-display);
   letter-spacing: 0.02em;
 }
 
@@ -981,7 +1032,7 @@
   padding: 0 6px;
   border-radius: 6px;
   color: var(--v2-ink-3);
-  font: 600 11px/1.2 var(--v2-display);
+  font: 600 12px/1.2 var(--v2-display);
   letter-spacing: 0.02em;
 }
 
@@ -1023,7 +1074,7 @@
   border-radius: 8px;
   text-align: left;
   color: var(--v2-ink-2);
-  font: 600 14px/1.15 var(--v2-display);
+  font: 600 15px/1.15 var(--v2-display);
   overflow-wrap: anywhere;
 }
 
@@ -1038,7 +1089,7 @@
 
 [data-v2-root] .v2-desk-edit-note {
   color: var(--v2-ink-3);
-  font: 500 11px/1.2 var(--v2-display);
+  font: 500 12px/1.2 var(--v2-display);
 }
 
 /* A layout's actions, a question, or a field, stacked under its name: the
@@ -1103,7 +1154,7 @@
   border-radius: 8px;
   background: var(--v2-card);
   color: var(--v2-ink);
-  font: 500 13px/1.2 var(--v2-text);
+  font: 500 12px/1.2 var(--v2-text);
 }
 
 [data-v2-root] .v2-desk-edit-make {
@@ -1147,6 +1198,97 @@
   border-top: 1px solid var(--v2-edge);
 }
 
+/* ---- More: the bottom bar's tabs past the ones that fit ---- */
+
+[data-v2-root] .v2-desk-more {
+  display: flex;
+  flex: none;
+}
+
+[data-v2-root] .v2-desk-more-toggle {
+  position: relative;
+  min-width: 44px;
+  min-height: 52px;
+  padding: 0 8px;
+  white-space: nowrap;
+  color: var(--v2-ink-3);
+  font: 600 15px/1 var(--v2-display);
+}
+
+[data-v2-root] .v2-desk-more-toggle[aria-expanded="true"] {
+  color: var(--v2-ink);
+}
+
+/* The pane in front is one of More's: More wears the front tab's mark, since
+   the bar never draws that pane as a fifth tab. */
+[data-v2-root] .v2-desk-more-toggle[aria-current="true"] {
+  color: var(--v2-ink);
+}
+
+[data-v2-root] .v2-desk-more-toggle[aria-current="true"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  border-radius: 0 0 2px 2px;
+  background: var(--v2-accent);
+}
+
+[data-v2-root] .v2-desk-more-toggle:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Over the slot, above the bar, as Arrange's list is. */
+[data-v2-root] .v2-desk-more-sheet {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 10px;
+  right: 10px;
+  z-index: 2;
+  max-height: calc(100dvh - 140px);
+  padding: 6px;
+  overflow-y: auto;
+  background: var(--v2-card);
+  border: 1px solid var(--v2-edge);
+  border-radius: 14px;
+}
+
+[data-v2-root] .v2-desk-more-sheet[hidden] {
+  display: none;
+}
+
+[data-v2-root] .v2-desk-more-sheet ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-v2-root] .v2-desk-more-sheet button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  text-align: left;
+  color: var(--v2-ink-2);
+  font: 600 15px/1.2 var(--v2-display);
+}
+
+[data-v2-root] .v2-desk-more-sheet button[aria-current="true"] {
+  color: var(--v2-signal);
+  background: var(--v2-card-2);
+}
+
+[data-v2-root] .v2-desk-more-sheet button:focus-visible {
+  outline-offset: -3px;
+}
+
 /* ---- the phone's list of panes, from the end of the bottom bar ---- */
 
 [data-v2-root] .v2-desk-arrange {
@@ -1157,7 +1299,7 @@
 [data-v2-root] .v2-desk-arrange-toggle {
   min-width: 44px;
   min-height: 52px;
-  padding: 0 12px;
+  padding: 0 8px;
   color: var(--v2-ink-3);
   font: 600 15px/1 var(--v2-display);
 }
@@ -1231,7 +1373,7 @@
   padding: 0 8px;
   border-radius: 10px;
   color: var(--v2-ink-2);
-  font: 500 13px/1.1 var(--v2-display);
+  font: 500 12px/1.1 var(--v2-display);
 }
 
 [data-v2-root] .v2-desk-arrange-actions button:focus-visible {
@@ -1333,7 +1475,7 @@
     align-self: flex-start;
     min-width: var(--v2-desk-regular-min-w);
     min-height: var(--v2-desk-regular-min-h);
-    height: max(calc(100dvh - 12px), var(--v2-desk-regular-min-h));
+    height: max(calc(100dvh - 12px - var(--v2-guide-h, 0px)), var(--v2-desk-regular-min-h));
   }
 
   [data-v2-root] .v2-frame[data-shown~="regular"] {
@@ -1399,7 +1541,7 @@
     align-self: flex-start;
     min-width: var(--v2-desk-wide-min-w);
     min-height: var(--v2-desk-wide-min-h);
-    height: max(calc(100dvh - 12px), var(--v2-desk-wide-min-h));
+    height: max(calc(100dvh - 12px - var(--v2-guide-h, 0px)), var(--v2-desk-wide-min-h));
   }
 
   [data-v2-root] .v2-frame[data-shown~="wide"] {
@@ -1458,12 +1600,14 @@
 
 /* ---- a touch screen wide enough to be tiled ---- */
 
-/* A tablet on its side: the header's controls and the pane menu's items are a
-   finger's size, as on the phone, and the header grows to hold them, so the
-   menu opens under it a little lower. The glyphs keep their size inside the
+/* A tablet on its side, or any screen whose main pointer is a finger (pointer:
+   coarse, which a touch screen that also reports hover still matches): the
+   header's controls and the pane menu's items are a finger's size, as on the
+   phone, and the header grows to hold them, so the menu opens under it a
+   little lower. The glyphs keep their size inside the
    larger boxes. Last in the sheet, so it also outweighs each class's glyph for
    a maximized pane. */
-@media (hover: none) and (min-width: 1024px) {
+@media (hover: none) and (min-width: 1024px), (pointer: coarse) and (min-width: 1024px) {
   [data-v2-root] .v2-frame-head {
     min-height: 44px;
   }
@@ -1476,7 +1620,9 @@
   }
 
   [data-v2-root] .v2-frame-tab {
+    min-width: 44px;
     min-height: 44px;
+    justify-content: center;
   }
 
   [data-v2-root] .v2-frame-close::before,
@@ -1500,7 +1646,7 @@
 }
 
 /* The maximized glyph is per class, as a pane can fill the desk on one class only. */
-@media (hover: none) and (1024px <= width < 1600px) {
+@media (hover: none) and (1024px <= width < 1600px), (pointer: coarse) and (1024px <= width < 1600px) {
   [data-v2-root] .v2-frame-max[data-max~="regular"]::before {
     inset: 19px 16px 16px 19px;
   }
@@ -1510,7 +1656,7 @@
   }
 }
 
-@media (hover: none) and (min-width: 1600px) {
+@media (hover: none) and (min-width: 1600px), (pointer: coarse) and (min-width: 1600px) {
   [data-v2-root] .v2-frame-max[data-max~="wide"]::before {
     inset: 19px 16px 16px 19px;
   }

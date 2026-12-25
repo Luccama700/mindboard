@@ -12,7 +12,7 @@ export type TaskVitals = {
 };
 
 export function tasksSnapshot(
-  tasks: TaskWithGroup[],
+  tasks: Pick<TaskWithGroup, "status" | "due_date">[],
   today: string,
 ): TaskVitals {
   let overdue = 0;

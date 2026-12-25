@@ -1,0 +1,103 @@
+/* The links to the old pages: one line under each pane, and the "Where did it
+ * go?" list in the ? panel. 44 px targets wherever a finger is the pointer. */
+
+/* Under the scroller, never in it, so it is in view however long the pane is.
+   One line that scrolls sideways rather than wrapping over the pane. */
+[data-v2-root] .v2-pane-links {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-top: 1px solid var(--v2-edge);
+  color: var(--v2-ink-2);
+  font: 400 12px/1.3 var(--v2-text);
+  white-space: nowrap;
+}
+
+[data-v2-root] .v2-pane-links a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 6px;
+  color: var(--v2-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--v2-edge);
+  text-underline-offset: 3px;
+}
+
+[data-v2-root] .v2-pane-links a:hover {
+  text-decoration-color: currentColor;
+}
+
+[data-v2-root] .v2-pane-links a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---- where did it go ---- */
+
+[data-v2-root] .v2-where {
+  margin-top: 14px;
+}
+
+[data-v2-root] .v2-where summary {
+  min-height: 24px;
+  color: var(--v2-ink);
+  font: 600 12px/2 var(--v2-display);
+  cursor: pointer;
+}
+
+[data-v2-root] .v2-where dl {
+  margin: 8px 0 0;
+}
+
+[data-v2-root] .v2-where dl > div {
+  padding: 6px 0;
+  border-top: 1px solid var(--v2-edge);
+}
+
+[data-v2-root] .v2-where dt {
+  color: var(--v2-ink);
+  font-weight: 600;
+}
+
+[data-v2-root] .v2-where dd {
+  margin: 0;
+}
+
+/* ---- routines, under the day ---- */
+
+/* A frame hides the heading of a list that is the whole pane, because its title
+   says it. Routines share the pane with the day, so theirs is seen. */
+[data-v2-root] .v2-frame .v2-list.v2-routines > .v2-sub {
+  display: block;
+}
+
+[data-v2-root] .v2-routine[data-done] .v2-row-title {
+  color: var(--v2-ink-2);
+  text-decoration: line-through;
+}
+
+@media (pointer: coarse), (max-width: 1023.98px) {
+  [data-v2-root] .v2-pane-links a {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    justify-content: center;
+  }
+
+  [data-v2-root] .v2-where summary {
+    line-height: 44px;
+  }
+
+  [data-v2-root] .v2-where dd a,
+  [data-v2-root] .v2-help-elsewhere a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

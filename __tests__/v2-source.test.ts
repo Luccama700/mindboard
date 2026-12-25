@@ -105,6 +105,20 @@ describe("screenSource", () => {
     ).toBeNull();
   });
 
+  // The signed in desk is the one thing production answers with, and only to a
+  // page that asks for it by name.
+  test("answers live last, and only to a page that asks for it", () => {
+    const production = { V2_FIXTURES: "1", V2_LOCAL_SNAPSHOT: "/var/data/snapshot", VERCEL_ENV: "production" };
+    expect(screenSource(production, "or-live")).toEqual({ kind: "live" });
+    expect(screenSource({}, "or-live")).toEqual({ kind: "live" });
+    expect(screenSource(production)).toBeNull();
+    expect(screenSource({ V2_FIXTURES: "1", VERCEL_ENV: "preview" }, "or-live")).toEqual({ kind: "sample" });
+    expect(screenSource({ V2_LOCAL_SNAPSHOT: "/var/data/snapshot" }, "or-live")).toEqual({
+      kind: "local",
+      dir: "/var/data/snapshot",
+    });
+  });
+
   test("is pure: the same environment always answers the same way", () => {
     const env = { V2_FIXTURES: "", V2_LOCAL_SNAPSHOT: "/var/data/snapshot" };
     expect(screenSource(env)).toEqual(screenSource(env));
@@ -343,9 +357,21 @@ const PROCESS_MODULES = ["process", "node:process"];
 /** The gate itself, which reads the two environment variables on purpose. */
 const GATE_MODULE = "app/lib/v2/source";
 
+/** Where a session is checked, and the only place a `Viewer` is made. */
+const VIEWER_MODULE = "app/lib/v2/viewer";
+
+/** The folder that reads the signed in account's rows. */
+function readsLive(target: string): boolean {
+  return target.startsWith("app/lib/v2/live/");
+}
+
 /** The folders that read somebody's day. Anything under them is a loader. */
 function readsTheFolder(target: string): boolean {
-  return target.startsWith("app/lib/v2/local/") || target.startsWith("app/lib/v2/fixtures/");
+  return (
+    target.startsWith("app/lib/v2/local/") ||
+    target.startsWith("app/lib/v2/fixtures/") ||
+    readsLive(target)
+  );
 }
 
 /** The extensionless repository path a file is known by. */
@@ -398,7 +424,10 @@ function exportsAValue(node: ts.ExportDeclaration): boolean {
  * And modules already under `local/` or `fixtures/` are matched by the base rule,
  * so marking them again would say nothing.
  */
-function dataModulesIn(sources: Map<string, string>): Set<string> {
+function dataModulesIn(
+  sources: Map<string, string>,
+  isLoader: (target: string) => boolean = readsTheFolder,
+): Set<string> {
   const marked = new Set<string>();
   // The graph answers for itself which modules exist, so a folder import inside
   // an invented one resolves to the index it names.
@@ -408,13 +437,13 @@ function dataModulesIn(sources: Map<string, string>): Set<string> {
     let grew = false;
     for (const [file, source] of sources) {
       const key = moduleKey(file);
-      if (marked.has(key) || key === GATE_MODULE || readsTheFolder(key)) continue;
+      if (marked.has(key) || key === GATE_MODULE || isLoader(key)) continue;
 
       let reaches = false;
       const consider = (specifier: string) => {
         if (reaches) return;
         const target = resolvedModule(file, specifier, known);
-        if (target !== null && (readsTheFolder(target) || marked.has(target))) reaches = true;
+        if (target !== null && (isLoader(target) || marked.has(target))) reaches = true;
       };
 
       walk(parse(file, source), (node) => {
@@ -467,6 +496,9 @@ function v2Sources(): Map<string, string> {
 
 /** The real tree's answer, computed once. */
 const DATA_MODULES = dataModulesIn(v2Sources());
+
+/** The part of it that reaches the signed in account's rows. */
+const LIVE_MODULES = dataModulesIn(v2Sources(), readsLive);
 
 /** Does this specifier name a module that reads somebody's day? */
 function isDataModule(file: string, specifier: string, wrappers: Set<string>): boolean {
@@ -600,7 +632,14 @@ interface Bindings {
   namespaces: Set<string>;
   /** The subset that came in through an import, which is what a shell may not do. */
   imported: Set<string>;
+  /** The subset that reads the signed in account's rows, which waits for `requireViewer`. */
+  live: Set<string>;
   problems: string[];
+}
+
+/** Is this read (a name, or `namespace.member`) one of the signed in account's rows? */
+function isLiveRead(name: string, bindings: Bindings): boolean {
+  return bindings.live.has(name.split(".")[0]);
 }
 
 /** Every mention of a loader in this node, and the name it was reached by. */
@@ -637,12 +676,22 @@ function readsIn(
  * whose body mentions one of those names: a local helper that reads data is
  * itself a way of reading data, however it is spelled.
  */
-function dataBindings(file: string, tree: ts.SourceFile, wrappers: Set<string>): Bindings {
+function dataBindings(
+  file: string,
+  tree: ts.SourceFile,
+  wrappers: Set<string>,
+  liveWrappers: Set<string>,
+): Bindings {
   const bindings: Bindings = {
     names: new Set(),
     namespaces: new Set(),
     imported: new Set(),
+    live: new Set(),
     problems: [],
+  };
+  const isLive = (specifier: string) => {
+    const target = resolvedModule(file, specifier);
+    return target !== null && (readsLive(target) || liveWrappers.has(target));
   };
 
   walk(tree, (node) => {
@@ -650,21 +699,25 @@ function dataBindings(file: string, tree: ts.SourceFile, wrappers: Set<string>):
       if (!isDataModule(file, node.moduleSpecifier.text, wrappers)) return;
       const clause = node.importClause;
       if (clause === undefined || clause.isTypeOnly) return;
+      const live = isLive(node.moduleSpecifier.text);
       if (clause.name !== undefined) {
         bindings.names.add(clause.name.text);
         bindings.imported.add(clause.name.text);
+        if (live) bindings.live.add(clause.name.text);
       }
       const named = clause.namedBindings;
       if (named === undefined) return;
       if (ts.isNamespaceImport(named)) {
         bindings.namespaces.add(named.name.text);
         bindings.imported.add(named.name.text);
+        if (live) bindings.live.add(named.name.text);
         return;
       }
       for (const element of named.elements) {
         if (element.isTypeOnly) continue;
         bindings.names.add(element.name.text);
         bindings.imported.add(element.name.text);
+        if (live) bindings.live.add(element.name.text);
       }
       return;
     }
@@ -698,10 +751,17 @@ function dataBindings(file: string, tree: ts.SourceFile, wrappers: Set<string>):
   for (;;) {
     let grew = false;
     for (const local of locals) {
-      if (bindings.names.has(local.name)) continue;
-      if (readsIn(local.node, bindings, ownFunctions).length === 0) continue;
-      bindings.names.add(local.name);
-      grew = true;
+      const inside = readsIn(local.node, bindings, ownFunctions);
+      if (inside.length === 0) continue;
+      if (!bindings.names.has(local.name)) {
+        bindings.names.add(local.name);
+        grew = true;
+      }
+      // A helper that reads live rows is a live read wherever it is called.
+      if (!bindings.live.has(local.name) && inside.some((read) => isLiveRead(read.name, bindings))) {
+        bindings.live.add(local.name);
+        grew = true;
+      }
     }
     if (!grew) break;
   }
@@ -731,6 +791,8 @@ function renderedAsTags(tree: ts.SourceFile): Set<string> {
 interface GateNames {
   screenSource: Set<string>;
   requireLoopback: Set<string>;
+  /** From the viewer module, which is where a session is checked. */
+  requireViewer: Set<string>;
   notFound: Set<string>;
 }
 
@@ -738,6 +800,7 @@ function gateNames(file: string, tree: ts.SourceFile): GateNames {
   const names: GateNames = {
     screenSource: new Set(),
     requireLoopback: new Set(),
+    requireViewer: new Set(),
     notFound: new Set(),
   };
   walk(tree, (node) => {
@@ -745,7 +808,8 @@ function gateNames(file: string, tree: ts.SourceFile): GateNames {
     const written = node.moduleSpecifier.text;
     const fromGate = resolvedModule(file, written) === GATE_MODULE;
     const fromNext = written === "next/navigation";
-    if (!fromGate && !fromNext) return;
+    const fromViewer = resolvedModule(file, written) === VIEWER_MODULE;
+    if (!fromGate && !fromNext && !fromViewer) return;
     const clause = node.importClause;
     if (clause === undefined || clause.isTypeOnly) return;
     const named = clause.namedBindings;
@@ -756,6 +820,7 @@ function gateNames(file: string, tree: ts.SourceFile): GateNames {
       const local = element.name.text;
       if (fromGate && original === "screenSource") names.screenSource.add(local);
       if (fromGate && original === "requireLoopback") names.requireLoopback.add(local);
+      if (fromViewer && original === "requireViewer") names.requireViewer.add(local);
       if (fromNext && original === "notFound") names.notFound.add(local);
     }
   });
@@ -799,6 +864,27 @@ function guardEnd(fn: FunctionNode, guards: Set<string>): number | null {
     if (!ts.isCallExpression(call) || call.arguments.length !== 1) continue;
     if (!ts.isIdentifier(call.expression) || !guards.has(call.expression.text)) continue;
     return statement.end;
+  }
+  return null;
+}
+
+/**
+ * The same for the signed in desk: `const viewer = await requireViewer(<one
+ * argument>)` as a statement of the function's own block, and the end of it. Its
+ * answer is what the loader takes, so it is kept in a name and not only awaited.
+ */
+function viewerGuardEnd(fn: FunctionNode, guards: Set<string>): number | null {
+  const { body } = fn;
+  if (body === undefined || !ts.isBlock(body)) return null;
+  for (const statement of body.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    const [declaration, ...more] = statement.declarationList.declarations;
+    if (more.length > 0 || declaration.initializer === undefined) continue;
+    const awaited = declaration.initializer;
+    if (!ts.isAwaitExpression(awaited) || !ts.isCallExpression(awaited.expression)) continue;
+    const call = awaited.expression;
+    if (call.arguments.length !== 1 || !ts.isIdentifier(call.expression)) continue;
+    if (guards.has(call.expression.text)) return statement.end;
   }
   return null;
 }
@@ -968,13 +1054,14 @@ function gateProblems(
   file: string,
   source: string,
   wrappers: Set<string> = DATA_MODULES,
+  liveWrappers: Set<string> = LIVE_MODULES,
 ): string[] {
   const kind = routeKind(file);
   if (kind === null) return [];
 
   const tree = parse(file, source);
   const gate = gateNames(file, tree);
-  const bindings = dataBindings(file, tree, wrappers);
+  const bindings = dataBindings(file, tree, wrappers, liveWrappers);
   const locals = topLevelFunctions(tree);
   const found: string[] = [...bindings.problems, ...processProblems(tree, gate.screenSource)];
 
@@ -1024,10 +1111,15 @@ function gateProblems(
    * satisfy "every call site waits" by having none, and that is exactly the
    * sibling-function shape this rule exists to refuse.
    */
-  const waits = (node: ts.Node, seen: Set<string>): boolean => {
+  const waits = (node: ts.Node, seen: Set<string>, live: boolean): boolean => {
     const chain = enclosingFunctions(node);
     if (
-      chain.some((fn) => (guardEnd(fn, gate.requireLoopback) ?? Number.POSITIVE_INFINITY) <= node.getStart())
+      chain.some((fn) => {
+        const end = live
+          ? viewerGuardEnd(fn, gate.requireViewer)
+          : guardEnd(fn, gate.requireLoopback);
+        return (end ?? Number.POSITIVE_INFINITY) <= node.getStart();
+      })
     ) {
       return true;
     }
@@ -1040,12 +1132,14 @@ function gateProblems(
     const sites = reads.filter(
       (read) => read.name === helper.name && !within(read.node, helper.node),
     );
-    return sites.length > 0 && sites.every((site) => waits(site.node, new Set(seen)));
+    return sites.length > 0 && sites.every((site) => waits(site.node, new Set(seen), live));
   };
 
   for (const read of reads) {
-    if (!waits(read.node, new Set())) {
-      found.push(`calls data before awaiting requireLoopback (${read.name})`);
+    const live = isLiveRead(read.name, bindings);
+    if (!waits(read.node, new Set(), live)) {
+      const check = live ? "requireViewer" : "requireLoopback";
+      found.push(`calls data before awaiting ${check} (${read.name})`);
     }
   }
 
@@ -1216,10 +1310,23 @@ describe("the modules that can reach a loader", () => {
         "app/lib/v2/calendar/",
         "app/lib/v2/plan/",
         "app/lib/v2/tiles/",
+        "app/lib/v2/mind/",
         "app/v2/_components/",
       ].some((folder) => module.startsWith(folder)),
     );
     expect(shouldNotRead).toEqual([]);
+  });
+
+  // The Mind's engine is pure like the tile engine: it is handed the desk's
+  // data and never reads a folder itself, so nothing under it is a loader and
+  // the predicate above never has to make room for it.
+  test("counts nothing under the Mind's engine as a folder that reads", () => {
+    const mind = [...v2Sources().keys()].map(moduleKey).filter((key) => key.startsWith("app/lib/v2/mind/"));
+    expect(mind).toContain("app/lib/v2/mind/types");
+    for (const key of mind) {
+      expect(readsTheFolder(key), key).toBe(false);
+      expect(DATA_MODULES.has(key), key).toBe(false);
+    }
   });
 });
 
@@ -1316,6 +1423,59 @@ describe("the gate checker catches", () => {
       "}",
     ].join("\n");
     expect(complain(source)).toBe("");
+  });
+
+  // The signed in desk: its reads wait for the session check, and the loopback
+  // check does not stand in for it.
+  const LIVE = [
+    'import { notFound } from "next/navigation";',
+    'import { loadLiveDesk } from "@/app/lib/v2/live/desk";',
+    'import { requireLoopback, screenSource } from "@/app/lib/v2/source";',
+    'import { requireViewer } from "@/app/lib/v2/viewer";',
+    "export default function Page() {",
+    '  const source = screenSource({ VERCEL_ENV: process.env.VERCEL_ENV }, "or-live");',
+    "  if (source === null) notFound();",
+    "  return <Screen source={source} />;",
+    "}",
+    "async function Screen({ source }) {",
+    "  await requireLoopback(source);",
+    "  const viewer = await requireViewer({});",
+    "  return <div>{(await read(viewer)).notes}</div>;",
+    "}",
+    "async function read(viewer) {",
+    "  return loadLiveDesk(viewer, now, null, null);",
+    "}",
+  ].join("\n");
+
+  test("nothing in a live page that checks the session first", () => {
+    expect(complain(LIVE)).toBe("");
+  });
+
+  test("a live read with no session check, or one that comes too late", () => {
+    const says = "calls data before awaiting requireViewer";
+    const check = "  const viewer = await requireViewer({});\n";
+    expect(complain(LIVE.replace(check, "  const viewer = {};\n"))).toContain(says);
+    expect(complain(LIVE.replace(check, "  const viewer = requireViewer({});\n"))).toContain(says);
+    expect(complain(LIVE.replace(check, "  let viewer;\n  if (x) { viewer = await requireViewer({}); }\n"))).toContain(says);
+    expect(complain(LIVE.replace(check, "  const early = await read({});\n" + check))).toContain(says);
+    expect(complain(LIVE.replace("@/app/lib/v2/viewer", "./my-viewer"))).toContain(says);
+  });
+
+  test("a live read through a wrapper, a namespace or the entry", () => {
+    const says = "calls data before awaiting requireViewer";
+    const wrapped = LIVE.replace("@/app/lib/v2/live/desk", "@/app/lib/v2/view/wrap").replace(
+      "  const viewer = await requireViewer({});",
+      "  const viewer = {};",
+    );
+    const wrap = new Set(["app/lib/v2/view/wrap"]);
+    expect(gateProblems("app/v2/x/page.tsx", wrapped, wrap, wrap).join("; ")).toContain(says);
+    const spaced = LIVE.replace("{ loadLiveDesk }", "* as live")
+      .replace("loadLiveDesk(", "live.loadLiveDesk(")
+      .replace("  const viewer = await requireViewer({});", "  const viewer = {};");
+    expect(complain(spaced)).toContain(says);
+    expect(complain(LIVE.replace("  if (source === null) notFound();", "  if (source === null) notFound();\n  const p = read({});"))).toContain(
+      "reads data in its default export (read)",
+    );
   });
 
   test("a gate that lives only in a comment", () => {

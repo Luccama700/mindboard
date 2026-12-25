@@ -245,6 +245,18 @@ describe("validateQuickNote", () => {
     expect(result.ok && result.value.fileText).toBe(shared);
   });
 
+  test("a small .txt share that is an HTML page stays a file, not note text", () => {
+    const page =
+      '<!DOCTYPE html><html><body><a href="https://www.instagram.com/reel/SmallPage1/">x</a></body></html>';
+    const result = validateQuickNote({
+      file_name: "Instagram.txt",
+      file_base64: Buffer.from(page).toString("base64"),
+    });
+    expect(result.ok && result.value.text).toBe("");
+    expect(result.ok && result.value.file?.name).toBe("Instagram.txt");
+    expect(result.ok && result.value.fileText).toBe(page);
+  });
+
   test("a non-text attachment has no fileText", () => {
     const result = validateQuickNote({
       file_name: "img",

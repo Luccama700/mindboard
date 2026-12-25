@@ -1,17 +1,42 @@
 "use client";
 
-import { useEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import {
   APPEARANCE_COPY,
-  CUSTOM_SCHEME_ID,
   DEFAULT_APPEARANCE,
-  SCHEMES,
-  normalizeHex,
+  isDarkBackground,
   pageAdjustment,
-  resolveAppearance,
-  type Appearance,
 } from "@/app/lib/v2/view/appearance";
+import {
+  DENSITIES,
+  DENSITY_NAMES,
+  GLOWS,
+  GLOW_NAMES,
+  LOOK_COPY,
+  MAX_PALETTES,
+  PRESETS,
+  TEXT_NAMES,
+  TEXT_SIZES,
+  activePreset,
+  choosePreset,
+  named,
+  paletteFrom,
+  pickDensity,
+  pickGlow,
+  pickMain,
+  pickNow,
+  pickPlace,
+  pickText,
+  placeColour,
+  resolveLook,
+  sameLook,
+  wear,
+  type LookAppearance,
+} from "@/app/lib/v2/view/look";
+import { readPalettes, writePalettes } from "./look-palettes";
+import { boardPlaces } from "./look-places";
+import { LookPreview } from "./look-preview";
 
 const FOCUSABLE = [
   "button:not([disabled])",
@@ -19,8 +44,84 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(", ");
 
+/** One choice out of a few: a row of buttons, the one that is on pressed. */
+function Segments<T extends string>({
+  label,
+  values,
+  names,
+  value,
+  onPick,
+}: {
+  label: string;
+  values: readonly T[];
+  names: Record<T, string>;
+  value: T;
+  onPick: (value: T) => void;
+}) {
+  return (
+    <div className="v2-panel-group" role="group" aria-label={label}>
+      <p className="v2-panel-label">{label}</p>
+      <div className="v2-look-segments">
+        {values.map((item) => (
+          <button key={item} type="button" aria-pressed={item === value} onClick={() => onPick(item)}>
+            {names[item]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ColourField({
+  label,
+  value,
+  onPick,
+}: {
+  label: string;
+  value: string;
+  onPick: (value: string) => void;
+}) {
+  return (
+    <label className="v2-field">
+      <span>{label}</span>
+      <input
+        type="color"
+        value={value.toLowerCase()}
+        onChange={(event) => onPick(event.target.value)}
+      />
+    </label>
+  );
+}
+
+/** A palette as a button: its page, its accent and its now, and its name. */
+function Swatch({
+  name,
+  colours,
+  pressed,
+  onPick,
+}: {
+  name: string;
+  colours: readonly string[];
+  pressed: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <button type="button" className="v2-swatch" aria-pressed={pressed} onClick={onPick}>
+      {/* Marks, not text, so the palette's own colours are shown as they are. */}
+      <span className="v2-swatch-colours" aria-hidden="true">
+        {colours.map((colour, index) => (
+          <span key={index} style={{ background: colour }} />
+        ))}
+      </span>
+      <span className="v2-swatch-name">{name}</span>
+    </button>
+  );
+}
+
 /**
- * The appearance panel: four built-in schemes, a custom pair, and a way back.
+ * The colours panel: ready made palettes, every colour one by one, a palette
+ * from one colour, glow, text size and spacing, palettes saved by name, and two
+ * ways back (as it was when the panel opened, and the default).
  *
  * It is a real panel rather than a popover: a heading, labelled inputs, a close
  * button, focus kept inside while it is open and handed back to whichever
@@ -29,21 +130,35 @@ const FOCUSABLE = [
  * panel would have no palette at all.
  *
  * Changes apply as they are picked, which is the whole point of a colour
- * control: the page behind the panel is the preview. So there is no Apply and no
- * Cancel, and the stored value is written on every change.
+ * control: the page behind the panel is the preview, and a strip at the panel's
+ * top is another for a phone, where the panel covers most of the page. So there
+ * is no Apply, and the stored value is written on every change.
  */
 export function AppearancePanel({
   appearance,
+  kept,
   onChoose,
   onClose,
 }: {
-  appearance: Appearance;
-  onChoose: (next: Appearance) => void;
+  appearance: LookAppearance;
+  /** False when the browser would not store the last choice. */
+  kept: boolean;
+  onChoose: (next: LookAppearance) => void;
   onClose: () => void;
 }) {
   const panel = useRef<HTMLDivElement | null>(null);
-  const { background, accent } = resolveAppearance(appearance);
-  const custom = appearance.schemeId === CUSTOM_SCHEME_ID;
+  /** What was on when the panel opened: Put back returns to it. */
+  const [before] = useState(appearance);
+  const [places] = useState(() => boardPlaces(document.querySelector("[data-v2-root]")));
+  /** The place whose colour was changed last: the preview draws it first. */
+  const [touched, setTouched] = useState<string | null>(null);
+  const [palettes, setPalettes] = useState(readPalettes);
+  const [name, setName] = useState("");
+  const [saveNote, setSaveNote] = useState("");
+  const nameField = useRef<HTMLInputElement | null>(null);
+  const look = resolveLook(appearance);
+  const { background, accent } = look;
+  const preset = activePreset(appearance);
   /** null for every built-in scheme and every pair that can carry text. */
   const adjusted = pageAdjustment(background, accent);
 
@@ -127,95 +242,142 @@ export function AppearancePanel({
     onClose();
   };
 
-  /**
-   * Touching either colour input switches to the custom pair, seeded from the
-   * two colours currently on screen. Picking Background while Paper is on means
-   * "Paper's accent with my background", not "my background and black".
-   */
-  const pick = (part: "background" | "accent", value: string) => {
-    const colour = normalizeHex(value);
-    if (colour === null) return;
-    onChoose({
-      schemeId: CUSTOM_SCHEME_ID,
-      background: part === "background" ? colour : background,
-      accent: part === "accent" ? colour : accent,
-    });
+  // The one colour is the accent on screen: a palette made from it keeps it as
+  // its accent, so there is nothing else to remember.
+  const makeFrom = (colour: string, dark: boolean) =>
+    onChoose(paletteFrom(appearance, colour, dark));
+  const dark = isDarkBackground(background);
+
+  /** What is saved now, or what this panel holds where the browser refused to keep it. */
+  const palettesNow = () => (saveNote === LOOK_COPY.notSaved ? palettes : readPalettes());
+
+  const save = () => {
+    const mine = named(appearance, name);
+    const called = mine.look?.name;
+    if (called === undefined) {
+      setSaveNote(LOOK_COPY.noName);
+      nameField.current?.focus();
+      return;
+    }
+    // Read again: another tab may have saved or removed one since this opened,
+    // and the whole list is written back.
+    const others = palettesNow().filter((item) => item.look?.name !== called);
+    if (others.length >= MAX_PALETTES) {
+      setSaveNote(LOOK_COPY.full);
+      return;
+    }
+    const next = [...others, mine];
+    setSaveNote(writePalettes(next) ? "" : LOOK_COPY.notSaved);
+    setPalettes(next);
+    setName("");
+    onChoose(mine);
+  };
+
+  const remove = (called: string) => {
+    const next = palettesNow().filter((item) => item.look?.name !== called);
+    setSaveNote(writePalettes(next) ? "" : LOOK_COPY.notSaved);
+    setPalettes(next);
+    // The button that was pressed is gone with its row.
+    panel.current?.focus();
   };
 
   return (
     <div className="v2-sheet" role="presentation" onMouseDown={onVeilPress}>
       <div
-        className="v2-panel"
+        className="v2-panel v2-look"
         role="dialog"
         aria-modal="true"
         aria-labelledby="v2-appearance-title"
         tabIndex={-1}
         ref={panel}
       >
-        <div className="v2-panel-top">
-          <h2 id="v2-appearance-title">{APPEARANCE_COPY.title}</h2>
-          <button type="button" className="v2-quiet" onClick={onClose}>
-            {APPEARANCE_COPY.close}
-          </button>
+        <div className="v2-look-top">
+          <div className="v2-panel-top">
+            <h2 id="v2-appearance-title">{APPEARANCE_COPY.title}</h2>
+            <div className="v2-look-tools">
+              {!sameLook(before, appearance) && (
+                <button
+                  type="button"
+                  className="v2-quiet"
+                  onClick={() => {
+                    onChoose(before);
+                    panel.current?.focus();
+                  }}
+                >
+                  {LOOK_COPY.undo}
+                </button>
+              )}
+              <button type="button" className="v2-quiet" onClick={onClose}>
+                {APPEARANCE_COPY.close}
+              </button>
+            </div>
+          </div>
+          <LookPreview
+            places={[
+              ...places.filter((place) => place.id === touched),
+              ...places.filter((place) => place.id !== touched),
+            ]}
+          />
         </div>
 
-        <div
-          className="v2-panel-group"
-          role="group"
-          aria-labelledby="v2-appearance-schemes"
-        >
+        <div className="v2-panel-group" role="group" aria-labelledby="v2-appearance-schemes">
           <p className="v2-panel-label" id="v2-appearance-schemes">
             {APPEARANCE_COPY.schemes}
           </p>
           <div className="v2-swatches">
-            {SCHEMES.map((scheme) => (
-              <button
-                key={scheme.id}
-                type="button"
-                className="v2-swatch"
-                aria-pressed={appearance.schemeId === scheme.id}
-                onClick={() =>
-                  onChoose({ schemeId: scheme.id, background: null, accent: null })
-                }
-              >
-                {/* Two chips: the page and the accent. Marks, not text, so the
-                    scheme's own two colours are shown exactly as they are. */}
-                <span className="v2-swatch-colours" aria-hidden="true">
-                  <span style={{ background: scheme.background }} />
-                  <span style={{ background: scheme.accent }} />
-                </span>
-                <span className="v2-swatch-name">{scheme.name}</span>
-              </button>
+            {PRESETS.map((item) => (
+              <Swatch
+                key={item.id}
+                name={item.name}
+                colours={[item.background, item.accent, item.now ?? item.accent]}
+                pressed={preset?.id === item.id}
+                onPick={() => onChoose(choosePreset(appearance, item))}
+              />
             ))}
           </div>
         </div>
 
-        <div
-          className="v2-panel-group"
-          role="group"
-          aria-labelledby="v2-appearance-custom"
-        >
-          <p className="v2-panel-label" id="v2-appearance-custom">
-            {APPEARANCE_COPY.custom}
-            {custom ? "" : ` ${APPEARANCE_COPY.customHint}`}
+        <div className="v2-panel-group" role="group" aria-labelledby="v2-appearance-one">
+          <p className="v2-panel-label" id="v2-appearance-one">
+            {LOOK_COPY.one}. {LOOK_COPY.oneHint}
           </p>
           <div className="v2-fields">
-            <label className="v2-field">
-              <span>{APPEARANCE_COPY.background}</span>
-              <input
-                type="color"
-                value={background.toLowerCase()}
-                onChange={(event) => pick("background", event.target.value)}
-              />
-            </label>
-            <label className="v2-field">
-              <span>{APPEARANCE_COPY.accent}</span>
-              <input
-                type="color"
-                value={accent.toLowerCase()}
-                onChange={(event) => pick("accent", event.target.value)}
-              />
-            </label>
+            <ColourField
+              label={LOOK_COPY.oneColour}
+              value={accent}
+              onPick={(colour) => makeFrom(colour, dark)}
+            />
+          </div>
+          <div className="v2-look-segments">
+            <button type="button" onClick={() => makeFrom(accent, true)}>
+              {LOOK_COPY.dark}
+            </button>
+            <button type="button" onClick={() => makeFrom(accent, false)}>
+              {LOOK_COPY.light}
+            </button>
+          </div>
+        </div>
+
+        <div className="v2-panel-group" role="group" aria-labelledby="v2-appearance-custom">
+          <p className="v2-panel-label" id="v2-appearance-custom">
+            {APPEARANCE_COPY.custom}. {LOOK_COPY.guard}
+          </p>
+          <div className="v2-fields">
+            <ColourField
+              label={APPEARANCE_COPY.background}
+              value={background}
+              onPick={(colour) => onChoose(pickMain(appearance, "background", colour))}
+            />
+            <ColourField
+              label={APPEARANCE_COPY.accent}
+              value={accent}
+              onPick={(colour) => onChoose(pickMain(appearance, "accent", colour))}
+            />
+            <ColourField
+              label={LOOK_COPY.now}
+              value={look.now ?? accent}
+              onPick={(colour) => onChoose(pickNow(appearance, colour))}
+            />
           </div>
           {/* Said out loud when the painted page is not the one that was picked.
               A background in the middle of the range cannot carry readable text
@@ -228,6 +390,99 @@ export function AppearancePanel({
           </p>
         </div>
 
+        <div className="v2-panel-group" role="group" aria-labelledby="v2-appearance-places">
+          <p className="v2-panel-label" id="v2-appearance-places">
+            {LOOK_COPY.places}
+          </p>
+          <div className="v2-look-places">
+            {places.map((place) => (
+              <ColourField
+                key={place.id}
+                label={place.name}
+                value={placeColour(look, place.id) ?? accent}
+                onPick={(colour) => {
+                  setTouched(place.id);
+                  onChoose(pickPlace(appearance, place.id, colour));
+                }}
+              />
+            ))}
+          </div>
+        </div>
+
+        <Segments
+          label={LOOK_COPY.glow}
+          values={GLOWS}
+          names={GLOW_NAMES}
+          value={look.glow}
+          onPick={(glow) => onChoose(pickGlow(appearance, glow))}
+        />
+        <Segments
+          label={LOOK_COPY.text}
+          values={TEXT_SIZES}
+          names={TEXT_NAMES}
+          value={look.text}
+          onPick={(text) => onChoose(pickText(appearance, text))}
+        />
+        <Segments
+          label={LOOK_COPY.density}
+          values={DENSITIES}
+          names={DENSITY_NAMES}
+          value={look.density}
+          onPick={(density) => onChoose(pickDensity(appearance, density))}
+        />
+
+        <div className="v2-panel-group" role="group" aria-labelledby="v2-appearance-saved">
+          <p className="v2-panel-label" id="v2-appearance-saved">
+            {LOOK_COPY.saved}
+          </p>
+          {palettes.map((item) => {
+            const called = item.look?.name ?? "";
+            const its = resolveLook(item);
+            return (
+              <div key={called} className="v2-look-saved">
+                <Swatch
+                  name={called}
+                  colours={[its.background, its.accent, its.now ?? its.accent]}
+                  pressed={sameLook(wear(appearance, item), appearance)}
+                  onPick={() => onChoose(wear(appearance, item))}
+                />
+                <button
+                  type="button"
+                  className="v2-quiet"
+                  aria-label={`${LOOK_COPY.remove} ${called}`}
+                  onClick={() => remove(called)}
+                >
+                  {LOOK_COPY.remove}
+                </button>
+              </div>
+            );
+          })}
+          <form
+            className="v2-look-saved"
+            onSubmit={(event) => {
+              event.preventDefault();
+              save();
+            }}
+          >
+            <input
+              ref={nameField}
+              className="v2-look-name"
+              aria-label={LOOK_COPY.name}
+              placeholder={LOOK_COPY.name}
+              maxLength={40}
+              autoComplete="off"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <button type="submit" className="v2-look-wide">
+              {LOOK_COPY.save}
+            </button>
+          </form>
+          <p className="v2-panel-note" role="status">
+            {saveNote}
+          </p>
+        </div>
+
         <div className="v2-panel-foot">
           <button
             type="button"
@@ -236,7 +491,9 @@ export function AppearancePanel({
           >
             {APPEARANCE_COPY.reset}
           </button>
-          <p className="v2-panel-note">{APPEARANCE_COPY.stored}</p>
+          <p className="v2-panel-note" aria-live="polite">
+            {kept ? APPEARANCE_COPY.stored : LOOK_COPY.notSaved}
+          </p>
         </div>
       </div>
     </div>

@@ -19,7 +19,7 @@ import { zonedDateKey } from "@/app/lib/snapshots/zoned-time";
 import { feedLine } from "@/app/lib/v2/channel/messages";
 import { compareText } from "@/app/lib/v2/plan/day";
 import { clockLabel, dayLabel, minutesLabel, sinceLabel } from "@/app/lib/v2/view/format";
-import type { TaskTag } from "@/app/lib/v2/view/screen-data";
+import type { PlacedTask, TaskTag } from "@/app/lib/v2/view/screen-data";
 import type {
   Ask,
   BlockKind,
@@ -74,6 +74,12 @@ export interface TodayInput {
    * from the candidates removes the second source rather than guarding it.
    */
   candidates: Candidate[];
+  /**
+   * The open tasks that already have an hour on the day (screen-data.ts). On the
+   * line they are fixed events; in the lanes' counts and among what is past its
+   * date they are tasks like any other. Absent for a source that cannot say.
+   */
+  placed?: readonly PlacedTask[];
   feeds: FeedStatus[];
   feedLabels: Record<string, string>;
   openAsks: Ask[];
@@ -367,6 +373,8 @@ export const TODAY_COPY = {
    * say something would point at a tap that does not exist.
    */
   pastDueLine: "These are not planned. They wait for a decision.",
+  /** Where a time on the day itself has gone by, in place of the date. */
+  pastToday: "Today at {time}",
   /** The heading over the per-lane summary. */
   lanesHeading: "Lanes",
   /** The last row of that summary: what belongs to no lane at all. */
@@ -496,6 +504,32 @@ export function dayAndMonth(date: DateKey): string {
 }
 
 /**
+ * When an open task counts as past its date, in milliseconds, or null when it has
+ * no date. A task with an hour of its own is past it once that hour is over, not
+ * while it is being done.
+ */
+export function pastFromMs(task: Candidate | PlacedTask): number | null {
+  const at = "until" in task ? task.until : task.due;
+  if (at === null) return null;
+  const ms = Date.parse(at);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** The clock a task with a date and no time closes at (engine/sources.ts END_OF_DAY). */
+const NO_TIME = "23:59";
+
+/**
+ * A due date as a row prints it: "15 April", or "Today at 08:00" for a time on
+ * the planned day that has gone by. Its bare date read as a day gone by.
+ */
+export function dueLabel(dueMs: number, past: boolean, date: DateKey, timeZone: string): string {
+  const day = zonedDateKey(dueMs, timeZone);
+  const clock = clockLabel(new Date(dueMs).toISOString(), timeZone);
+  if (!past || day !== date || clock === NO_TIME) return dayAndMonth(day);
+  return TODAY_COPY.pastToday.replace("{time}", clock);
+}
+
+/**
  * The lane a task is shown under: its own when it is one of the user's lanes,
  * else none.
  *
@@ -585,6 +619,11 @@ export function laneSummary(
   return lines;
 }
 
+/** Every open task the day was given, offered to the planner or not. */
+function openTasks(input: Pick<TodayInput, "candidates" | "placed">): Array<Candidate | PlacedTask> {
+  return [...input.candidates, ...(input.placed ?? [])];
+}
+
 /**
  * The items whose date has already gone by, most recently overdue first.
  *
@@ -594,7 +633,9 @@ export function laneSummary(
  * buried among fifty rows of what did not fit today.
  *
  * An item that the planner DID place today is left out: it is on the line, and a
- * section that says "these are not planned" must not name it. The tie-break is
+ * section that says "these are not planned" must not name it. A task whose own
+ * hour today is over and which is still open is in: the line only says that the
+ * hour is behind you. The tie-break is
  * code point order on the title, never locale order, for the same reason the
  * stops' is: this runs on the server and again in the browser.
  */
@@ -610,17 +651,18 @@ function pastDueLines(
   );
 
   const overdue: Array<{ line: PastDueLine; dueMs: number }> = [];
-  for (const candidate of input.candidates) {
+  for (const candidate of openTasks(input)) {
     if (candidate.due === null || planned.has(candidate.id)) continue;
     const dueMs = Date.parse(candidate.due);
-    if (!Number.isFinite(dueMs) || dueMs >= referenceMs) continue;
+    const pastFrom = pastFromMs(candidate);
+    if (!Number.isFinite(dueMs) || pastFrom === null || pastFrom >= referenceMs) continue;
     overdue.push({
       dueMs,
       line: {
         id: candidate.id,
         ...splitTitle(candidate.title),
         identity: identityOf(candidate),
-        date: dayAndMonth(zonedDateKey(dueMs, input.timeZone)),
+        date: dueLabel(dueMs, true, input.date, input.timeZone),
       },
     });
   }
@@ -848,7 +890,7 @@ export function buildTodayView(input: TodayInput): TodayView {
     // Every candidate counts, a task with a done block included: a done block
     // served the task for the day and did not finish it (`workedTaskIds`). The
     // Quests panes call this same function on this same list.
-    lanes: laneSummary(input.candidates, input.lanes, referenceMs, input.timeZone),
+    lanes: laneSummary(openTasks(input), input.lanes, referenceMs, input.timeZone),
     feed: {
       line: feedLine(input.feeds, input.feedLabels, (at) =>
         sinceLabel(at, now, timeZone),

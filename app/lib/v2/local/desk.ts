@@ -50,6 +50,8 @@ export async function loadLocalDesk(
     today,
     quests: quests.value,
     money: money.value,
+    // A snapshot folder holds no vault, so the Mind has nothing to point at.
+    mind: null,
     notes: [quests.note, money.note].filter((note): note is string => note !== null),
   };
 }

@@ -372,13 +372,14 @@ describe("the window it draws inside", () => {
     expect(view.toMinute).toBe(1440);
   });
 
-  test("widens again for anything the week would otherwise draw outside it", () => {
+  // Stage 1: it used to widen for every event, so the night before pulled all
+  // seven columns back to midnight and the week read as squished (18 Nov).
+  test("is not stretched by anything the week holds", () => {
     const view = buildCalendarView(awkward(), []);
-    // Midnight, because of the event that began the night before, and past
-    // midnight at the other end, because the fifteen minute floor on the 23:55
-    // event ends at 00:10 the next morning.
-    expect(view.fromMinute).toBe(0);
-    expect(view.toMinute).toBe(1500);
+    // Not back to midnight for the event that began the night before, and not
+    // past midnight for the fifteen minute floor on the 23:55 event.
+    expect(view.fromMinute).toBe(480);
+    expect(view.toMinute).toBe(1440);
   });
 
   test("draws one hour line per hour of it, top first", () => {
@@ -393,11 +394,11 @@ describe("the window it draws inside", () => {
     }
   });
 
-  test("counts the hours past midnight rather than starting again at zero", () => {
+  test("ends at midnight, with 23:00 as its last line, whatever the week holds", () => {
     const view = buildCalendarView(awkward(), []);
-    expect(view.hours).toHaveLength(25);
-    expect(view.hours.map((hour) => hour.label).slice(0, 2)).toEqual(["00:00", "01:00"]);
-    expect(view.hours.at(-1)?.label).toBe("24:00");
+    expect(view.hours).toHaveLength(16);
+    expect(view.hours[0].label).toBe("08:00");
+    expect(view.hours.at(-1)?.label).toBe("23:00");
   });
 
   test("puts the now line where now is, and only on a week that holds it", () => {
@@ -487,8 +488,9 @@ describe("the day it marks as today", () => {
   // the line is only drawn where the instant really is: on the day marked today.
   test("draws no now line after midnight, before lights out", () => {
     expect(buildCalendarView(screenOn(WEDNESDAY, at("00:30", "2026-04-16")), []).nowTop).toBeNull();
-    // Even where the window reaches midnight, so 00:30 is inside it: the line
-    // would land in the next morning's column, which is not the day marked.
+    // Even with an event that runs on past midnight: the window no longer
+    // reaches back for it, and a line at 00:30 would land in the next
+    // morning's column, which is not the day marked.
     const view = buildCalendarView(
       data({
         now: at("00:30", "2026-04-16"),
@@ -497,7 +499,7 @@ describe("the day it marks as today", () => {
       }),
       [],
     );
-    expect(view.fromMinute).toBe(0);
+    expect(view.fromMinute).toBe(480);
     expect(view.nowTop).toBeNull();
   });
 
@@ -689,7 +691,11 @@ describe("a timed chip", () => {
       for (const chip of day.chips) {
         counted += 1;
         expect(chip.top).toBeGreaterThanOrEqual(0);
-        expect(chip.height).toBeGreaterThan(0);
+        // Nothing before the window is dropped: a piece wholly before it is
+        // cut to nothing at the top edge (the stylesheet draws it 22px tall),
+        // and it says it ran on from before.
+        expect(chip.height).toBeGreaterThanOrEqual(0);
+        if (chip.height === 0) expect(chip.continuesBefore).toBe(true);
         // A fraction built by division, so the comparison carries the slack a
         // float needs; without it this passes or fails on the last bit.
         expect(chip.top + chip.height).toBeLessThanOrEqual(1 + 1e-9);
@@ -761,31 +767,38 @@ describe("a day boundary", () => {
 
   test("draws an event across midnight on both days, cut at the line", () => {
     const tuesday = chipOn(view, "2026-04-14", "ev-night");
-    expect(tuesday.top).toBeCloseTo(1350 / 1500, 10);
-    expect(tuesday.height).toBeCloseTo(90 / 1500, 10);
+    expect(tuesday.top).toBeCloseTo((1350 - 480) / 960, 10);
+    expect(tuesday.height).toBeCloseTo(90 / 960, 10);
     expect(tuesday.continuesBefore).toBe(false);
     expect(tuesday.continuesAfter).toBe(true);
 
+    // 00:00 to 01:30 is before the 08:00 window: still drawn, at its top edge,
+    // as running on from before, and still saying its own times.
     const wednesday = chipOn(view, WEDNESDAY, "ev-night");
     expect(wednesday.top).toBe(0);
-    expect(wednesday.height).toBeCloseTo(90 / 1500, 10);
+    expect(wednesday.height).toBe(0);
     expect(wednesday.continuesBefore).toBe(true);
     expect(wednesday.continuesAfter).toBe(false);
+    expect(wednesday.time).toBe(tuesday.time);
   });
 
   test("keeps an event that ends exactly at midnight on the day it ran", () => {
     const thursday = chipOn(view, "2026-04-16", "ev-closing");
-    expect(thursday.top).toBeCloseTo(1320 / 1500, 10);
-    expect(thursday.height).toBeCloseTo(120 / 1500, 10);
+    expect(thursday.top).toBeCloseTo((1320 - 480) / 960, 10);
+    expect(thursday.height).toBeCloseTo(120 / 960, 10);
     expect(thursday.continuesAfter).toBe(false);
     expect(chipIds(dayOf(view, "2026-04-17"))).toEqual([]);
   });
 
-  test("gives a three minute event at five to midnight its fifteen minutes", () => {
+  // The floor no longer widens the window past midnight: the chip is cut at
+  // the bottom edge, and the stylesheet's 22px floor lifts it to fit. It does
+  // not run on past midnight, so it is not marked as if it did.
+  test("keeps a three minute event at five to midnight inside the day, unmarked", () => {
     const latch = chipOn(view, "2026-04-18", "ev-latch");
-    expect(latch.top).toBeCloseTo(1435 / 1500, 10);
-    expect(latch.height).toBeCloseTo(MIN_EVENT_MINUTES / 1500, 10);
+    expect(latch.top).toBeCloseTo((1435 - 480) / 960, 10);
+    expect(latch.height).toBeCloseTo(5 / 960, 10);
     expect(latch.top + latch.height).toBeLessThanOrEqual(1);
+    expect(latch.continuesAfter).toBe(false);
   });
 });
 
@@ -881,6 +894,7 @@ describe("the all day row", () => {
         id: "ev-term",
         eventId: "ev-term",
         title: "ev-term",
+        calendarId: "cal-campus",
         color: "#7C9BFF",
         firstIndex: 0,
         lastIndex: 6,
@@ -1089,7 +1103,7 @@ describe("a week the clocks change in", () => {
 
     const monday = chipOn(view, "2026-03-02", "ev-before");
     const sunday = chipOn(view, "2026-03-08", "ev-after");
-    expect(monday.top).toBeCloseTo((540 - 480) / 900, 10);
+    expect(monday.top).toBeCloseTo((540 - 480) / 960, 10);
     expect(sunday.top).toBeCloseTo(monday.top, 10);
     expect(sunday.height).toBeCloseTo(monday.height, 10);
     expect(monday.time).toBe("09:00 to 10:00");
@@ -1098,8 +1112,9 @@ describe("a week the clocks change in", () => {
 
   test("keeps the short day the same height as the others", () => {
     const view = spring([], "2026-03-04T12:00:00-05:00");
+    // 08:00 to midnight by the wall clock, on the short day as on the rest.
     expect(view.fromMinute).toBe(480);
-    expect(view.toMinute).toBe(1380);
+    expect(view.toMinute).toBe(1440);
   });
 
   test("puts the now line at the wall clock of the day the clocks changed", () => {
@@ -1107,7 +1122,7 @@ describe("a week the clocks change in", () => {
     expect(view.days.filter((day) => day.isToday).map((day) => day.date)).toEqual([
       "2026-03-08",
     ]);
-    expect(view.nowTop).toBeCloseTo((570 - 480) / 900, 10);
+    expect(view.nowTop).toBeCloseTo((570 - 480) / 960, 10);
     expect(view.nowLabel).toBe("09:30");
   });
 });

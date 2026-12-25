@@ -336,6 +336,13 @@ export function parseTriage(text, validIds) {
   );
 }
 
+// How many queued tasks the triage answer left out. Counted by id, so two
+// verdicts for one task can't hide a missing one.
+export function unansweredCount(queue, verdicts) {
+  const answered = new Set((verdicts ?? []).map((v) => v.id));
+  return queue.filter((t) => !answered.has(t.id)).length;
+}
+
 // ---------- Track C: dispatched tasks ("do this now") ----------
 
 // The user picked THIS task and asked for it now, so the executor gets full
@@ -439,4 +446,72 @@ export function staleLogFiles(entries, nowMs, maxAgeDays = LOG_RETENTION_DAYS) {
         entry.mtimeMs < cutoff,
     )
     .map((entry) => entry.name);
+}
+
+// One report line's worth of free text: whitespace collapsed, cut with "..."
+// (clip() appends "\n\n[truncated]", which would break a one-line entry).
+export function reportSnippet(text, max) {
+  const value = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (value.length <= max) return value;
+  return `${value.slice(0, Math.max(0, max - 3)).trimEnd()}...`;
+}
+
+// The night report's lines (audit 2026-12-23, bug B4). Pure so it can be
+// tested. Two rules: a failed triage write says which write failed (a failed
+// decline used to print as "approach FAILED"), and a night always yields at
+// least one line, so a dead night can be told apart from a quiet one.
+// `problems` are whole-phase failures ("triage FAILED: ..."), already worded.
+/**
+ * @param {{ planned?: any[], built?: any[], lifeProposed?: any[], lifeDone?: any[], problems?: string[] }} [night]
+ * @returns {string[]}
+ */
+export function nightReportLines({
+  planned = [],
+  built = [],
+  lifeProposed = [],
+  lifeDone = [],
+  problems = [],
+} = {}) {
+  const title = (o) => reportSnippet(o.task.title, 200);
+  const lines = [
+    ...problems.map((p) => `- ${reportSnippet(p, 240)}`),
+    ...planned.map((o) => `- plan ${o.ok ? "ready" : "FAILED"}: ${title(o)}`),
+    ...built.map((o) => `- build ${o.ok ? `pushed (${o.branch})` : "FAILED"}: ${title(o)}`),
+    ...lifeProposed.map((o) => {
+      if (!o.ok) {
+        return `- triage write FAILED (${o.declined ? "decline" : "approach"}): ${title(o)}`;
+      }
+      if (o.declined) {
+        return `- declined: ${title(o)} (${reportSnippet(o.reason || "no reason given", 80)})`;
+      }
+      return `- approach proposed: ${title(o)}`;
+    }),
+    ...lifeDone.map((o) => `- life task ${o.ok ? "done" : "FAILED"}: ${title(o)}`),
+  ];
+  if (lines.length === 0) {
+    return ["- ran, 0 proposals, 0 builds, 0 life tasks: nothing to do tonight"];
+  }
+  return lines;
+}
+
+// The report line for a run that crashed (bug B4): an exception escaping
+// main() used to skip the report, so a dead night looked like a quiet one.
+export function crashProblem(error) {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return `run FAILED: ${reportSnippet(message, 200) || "unknown error"}`;
+}
+
+// Whether a finished run writes its night report. A run with anything to say
+// always does. An empty one writes its "nothing to do" line only on the
+// scheduled nightly run (flagless, not a poll), so a "run agent now" tap or a
+// narrowed manual run with nothing to do adds no note to the vault Inbox.
+/**
+ * @param {{ planned?: any[], built?: any[], lifeProposed?: any[], lifeDone?: any[], problems?: string[] }} night
+ * @param {{ poll?: boolean, argv?: string[] }} [run]
+ */
+export function shouldWriteNightReport(night, { poll = false, argv = [] } = {}) {
+  const { planned = [], built = [], lifeProposed = [], lifeDone = [], problems = [] } = night ?? {};
+  const hasContent = [planned, built, lifeProposed, lifeDone, problems].some((list) => list.length > 0);
+  if (hasContent) return true;
+  return !poll && shouldDrainDispatches(argv);
 }

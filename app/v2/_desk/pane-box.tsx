@@ -27,11 +27,14 @@ export function PaneBox({
   children,
   style,
   labelledBy,
+  foot,
 }: {
   paneId: string;
   children: ReactNode;
   style?: CSSProperties;
   labelledBy?: string;
+  /** What stays under the scroller, always in view: the pane's links to the old pages. */
+  foot?: ReactNode;
 }) {
   return (
     <div className="v2-pane" data-pane={paneId} style={style}>
@@ -43,6 +46,7 @@ export function PaneBox({
       >
         {children}
       </div>
+      {foot}
     </div>
   );
 }

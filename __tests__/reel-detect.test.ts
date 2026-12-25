@@ -2,10 +2,12 @@ import { describe, expect, test } from "vitest";
 
 import {
   buildReelDocument,
+  dropReelPageDump,
   buildReelFailureDocument,
   embedFor,
   extractInstagramUrl,
   firstEmbed,
+  isHtmlAttachment,
   isInstagramUrl,
   reelFailureNotePath,
   reelNotePath,
@@ -172,5 +174,70 @@ describe("reel failure record", () => {
     expect(doc).toContain("[watch on instagram](https://www.instagram.com/reel/GfX_1/)");
     expect(doc).toContain("yt-dlp: video unavailable");
     expect(doc).toContain("process_reel");
+  });
+});
+
+describe("dropReelPageDump", () => {
+  const reel = { url: "https://www.instagram.com/reel/Abc1/", shortcode: "Abc1" };
+  const dump = {
+    text: "",
+    source: "ios-share",
+    title: "Instagram",
+    file: { name: "Instagram.txt", base64: "eA==" },
+    fileText: "<!DOCTYPE html><html><body>https://www.instagram.com/reel/Abc1/</body></html>",
+  };
+
+  test("drops an HTML dump once a reel link is out, and puts the link in the text", () => {
+    const out = dropReelPageDump(dump, reel);
+    expect(out.file).toBeNull();
+    expect(out.fileText).toBeNull();
+    expect(out.text).toBe(reel.url);
+    expect(out.title).toBe("Instagram");
+  });
+
+  test("keeps the user's own text and does not repeat a link already in it", () => {
+    const own = { ...dump, text: "for later https://instagram.com/reel/Abc1/?igsh=x" };
+    expect(dropReelPageDump(own, reel).text).toBe(own.text);
+    const note = { ...dump, text: "cooking idea" };
+    expect(dropReelPageDump(note, reel).text).toBe(`cooking idea\n\n${reel.url}`);
+  });
+
+  test("passes through when there is no reel or the file is not HTML", () => {
+    expect(dropReelPageDump(dump, null)).toBe(dump);
+    const plain = { ...dump, fileText: "just a long plain text share" };
+    expect(dropReelPageDump(plain, reel)).toBe(plain);
+  });
+
+  test("keeps a saved article that only embeds a reel", () => {
+    const article = {
+      ...dump,
+      file: { name: "Instagram growth in 2026.html", base64: "eA==" },
+      fileText:
+        '<!DOCTYPE html><html><head><title>Instagram growth in 2026</title>' +
+        '<link rel="canonical" href="https://example.com/article"></head><body>' +
+        '<blockquote data-instgrm-permalink="https://www.instagram.com/reel/Abc1/"></blockquote></body></html>',
+    };
+    expect(dropReelPageDump(article, reel)).toBe(article);
+  });
+
+  test("knows Instagram's page by title, canonical link or og:url, whatever the file is called", () => {
+    const named = { ...dump, file: { name: "Shared page.txt", base64: "eA==" } };
+    for (const head of [
+      "<title>Instagram</title>",
+      '<link rel="canonical" href="https://www.instagram.com/reel/Abc1/">',
+      '<meta content="https://www.instagram.com/reel/Abc1/" property="og:url">',
+    ]) {
+      const page = { ...named, fileText: `<!DOCTYPE html><html><head>${head}</head></html>` };
+      expect(dropReelPageDump(page, reel).file).toBeNull();
+    }
+  });
+
+  test("isHtmlAttachment reads the name and the opening of the text", () => {
+    expect(isHtmlAttachment(null, "<html>")).toBe(false);
+    expect(isHtmlAttachment({ name: "page.html" }, null)).toBe(true);
+    expect(isHtmlAttachment({ name: "a.txt" }, "\uFEFF  <!doctype html><p>")).toBe(true);
+    expect(isHtmlAttachment({ name: "a.txt" }, "<html lang=\"en\">")).toBe(true);
+    expect(isHtmlAttachment({ name: "a.txt" }, "notes about <html> tags")).toBe(false);
+    expect(isHtmlAttachment({ name: "a.txt" }, "plain words")).toBe(false);
   });
 });

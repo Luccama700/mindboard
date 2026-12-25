@@ -13,7 +13,8 @@ import { FeedStrip } from "../_components/feed-strip";
 import { LaneSummary } from "../_components/lane-summary";
 import { NotTodayList } from "../_components/not-today-list";
 import { PastDueList } from "../_components/past-due-list";
-import { useDeskKeep, useDeskPath } from "./desk-data-provider";
+import { RoutinesList } from "../_components/routines-list";
+import { useDeskDataMaybe, useDeskKeep, useDeskPath } from "./desk-data-provider";
 import { useInFrame } from "./in-frame";
 import type { PaneBody } from "./pane-body";
 
@@ -46,6 +47,9 @@ function TodayPane() {
     onEnergy,
   } = useDay();
   const framed = useInFrame();
+  const desk = useDeskDataMaybe();
+  const routines = desk?.routines ?? null;
+  const tasksUnread = desk?.trouble?.tasks;
 
   return (
     <div className="v2-pane-day">
@@ -57,8 +61,9 @@ function TodayPane() {
       />
       <EnergyRow energy={view.energy} answered={energy} onPick={onEnergy} />
       <div className="v2-day">
+        {tasksUnread !== undefined && <p className="v2-empty">{tasksUnread}</p>}
         {view.empty ? (
-          <p className="v2-empty">{TODAY_COPY.empty}</p>
+          tasksUnread === undefined && <p className="v2-empty">{TODAY_COPY.empty}</p>
         ) : (
           <>
             <DayLine
@@ -77,6 +82,7 @@ function TodayPane() {
           </>
         )}
       </div>
+      {routines !== null && <RoutinesList routines={routines} headingLevel={framed ? 3 : undefined} />}
     </div>
   );
 }
@@ -100,9 +106,15 @@ function StatusPane() {
 // list with nothing in it says so in one sentence. Inside a pane the pane's own
 // scroller is the one tab stop, so the list's section takes none of its own.
 
+//
+// AN UNREAD LIST IS NOT AN EMPTY ONE. When the source could not read the tasks,
+// both say that instead of "nothing".
+
 function PastDuePane() {
   const { pastDue } = useDay().view;
   const framed = useInFrame();
+  const unread = useDeskDataMaybe()?.trouble?.tasks;
+  if (unread !== undefined) return <p className="v2-pane-note">{unread}</p>;
   if (pastDue.length === 0) return <p className="v2-pane-note">{DESK_COPY.nothingPastDue}</p>;
   return <PastDueList entries={pastDue} tabStop={false} headingLevel={framed ? 3 : undefined} />;
 }
@@ -110,6 +122,8 @@ function PastDuePane() {
 function NotTodayPane() {
   const { notToday } = useDay().view;
   const framed = useInFrame();
+  const unread = useDeskDataMaybe()?.trouble?.tasks;
+  if (unread !== undefined) return <p className="v2-pane-note">{unread}</p>;
   if (notToday.length === 0) return <p className="v2-pane-note">{DESK_COPY.allFitToday}</p>;
   return <NotTodayList entries={notToday} tabStop={false} headingLevel={framed ? 3 : undefined} />;
 }
@@ -123,11 +137,13 @@ function CalendarDayPane() {
   const { data, planned } = useDay();
   const keep = useDeskKeep();
   const basePath = useDeskPath();
+  const unread = useDeskDataMaybe()?.trouble?.calendar;
   const framed = useInFrame();
-  if (data.calendar === null) return <p className="v2-empty">{CALENDAR_COPY.noCalendar}</p>;
+  const { calendar } = data;
+  if (calendar === null) return <p className="v2-empty">{unread ?? CALENDAR_COPY.noCalendar}</p>;
   return (
     <CalendarPane
-      data={data.calendar}
+      data={calendar}
       planned={planned}
       basePath={basePath}
       keep={keep}

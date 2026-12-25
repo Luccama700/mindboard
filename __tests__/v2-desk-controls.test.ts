@@ -84,7 +84,7 @@ vi.mock("@/app/v2/_desk/pane-registry", async (importOriginal) => {
 
 import { sampleDesk } from "@/app/lib/v2/fixtures/sample-desk";
 import {
-  EMPTY_TILE_SET,
+  EMPTY_TILE_SET as NEW_DESK,
   PANES,
   TILE_COOKIE,
   MAX_LAYOUTS,
@@ -141,6 +141,12 @@ import {
 } from "@/app/v2/_desk/persist";
 import { deskHref, tilesReducer, useTiles, type TilesState } from "@/app/v2/_desk/use-tiles";
 import DeskPage from "@/app/v2/desk/page";
+
+// These tests drive the tile engine on a desk that opens on Today, as every
+// desk did before the Mind layout came on (Task G). The Mind layout is on the
+// rail here too; which layout a NEW desk opens on is pinned in
+// v2-mind-spine.test.ts.
+const EMPTY_TILE_SET = Object.freeze({ ...NEW_DESK, current: "today" }) as typeof NEW_DESK;
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -729,6 +735,31 @@ describe("close and reopen from the rail (behaviour 3)", () => {
     expect(work.style.getPropertyValue("--v2-desk-wide-min-w")).not.toBe("");
   });
 
+  // Stage 1a keeps the Mind layout off the rail, so the rail's own Mind group
+  // is how a big screen opens the Mind pane at all (the phone lists it in
+  // Arrange). Checked on the wide class and on a laptop's regular one, down to
+  // a 1024 px window's workspace.
+  test.each([
+    { width: 2000, cls: "wide" as const, workspace: WIDE },
+    { width: 1366, cls: "regular" as const, workspace: REGULAR },
+    { width: 1024, cls: "regular" as const, workspace: { width: 880, height: 700 } },
+  ])("opens the Mind pane from the rail at $width px", ({ width, cls, workspace }) => {
+    stubMedia(width);
+    stubExtents({ wide: cls === "wide" ? workspace : WIDE, regular: cls === "regular" ? workspace : REGULAR });
+    const { container } = drawDesk();
+    const button = railPane(container, "mind");
+    expect(button).not.toBeNull();
+    expect(leafOf(arrangementOf(EMPTY_TILE_SET, "today", cls).tree, "mind")).toBeNull();
+    act(() => {
+      fireEvent.click(button);
+    });
+    expect(leafOf(arrangementOf(saved(), "today", cls).tree, "mind")).not.toBeNull();
+    expect(spoken(container)).toBe(deskLine(DESK_COPY.paneOpened, { pane: titleOf("mind") }));
+    expect(
+      (container.querySelector('.v2-desk-rail .v2-desk-pane[data-pane="mind"]') as HTMLElement).dataset.open,
+    ).toContain(cls);
+  });
+
   test("opens nothing while the stage has not computed its extents", () => {
     stubMedia(2000);
     stubExtents(null);
@@ -1144,7 +1175,7 @@ describe("a reload (behaviour 10)", () => {
 
   test("a cookie that does not decode is the empty desk", async () => {
     request.cookie = "1!nonsense";
-    expect((await page({})).props.initial).toBe(EMPTY_TILE_SET);
+    expect((await page({})).props.initial).toBe(NEW_DESK);
   });
 });
 
@@ -1315,10 +1346,50 @@ describe("Task 9 review, folded in", () => {
   });
 });
 
+// ===================================================== a layout built on the Mind
+
+describe("a layout of the user's built on the Mind, while the Mind layout is off", () => {
+  // The rollback fixture's u3 has base "mind", which 1a keeps (it names the
+  // Mind's default trees, which exist while the layout is off the rail). No
+  // desk could hold such a base before, so it is drawn here on every class.
+  const u3 = () =>
+    setCurrent(
+      parseTileSet(JSON.parse(readFileSync(path.join(__dirname, "fixtures", "v2-desk-mind-shape.json"), "utf8"))),
+      "u3",
+    );
+
+  test.each([2000, 1366])("draws at %i px with the Mind shown, and its layout list opens for editing", (width) => {
+    stubMedia(width);
+    stubExtents({ wide: WIDE, regular: REGULAR });
+    const set = u3();
+    expect(set.layouts.find((meta) => meta.id === "u3")?.base).toBe("mind");
+    const { container } = drawDesk(set);
+    const shown = frameOf(container, "mind").getAttribute("data-shown") ?? "";
+    // Wide is u3's own stored tree; regular has nothing stored, so it is the Mind's default.
+    expect(shown).toContain("wide");
+    expect(shown).toContain("regular");
+    editOn(railOf(container));
+    expect(railOf(container).querySelector('.v2-desk-edit li[data-layout="u3"]')).not.toBeNull();
+  });
+
+  test("draws on the phone with the Mind among u3's tabs", () => {
+    stubMedia(390);
+    const { container } = drawDesk(u3());
+    const bar = container.querySelector(".v2-desk-bar") as HTMLElement;
+    expect(within(bar).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining("Mind")]),
+    );
+  });
+});
+
 // ============================================================ behaviour 5
 
 /** The rail's layout region, and the controls in it by name. */
 const railOf = (container: HTMLElement) => container.querySelector(".v2-desk-rail") as HTMLElement;
+
+/** The rail's layout anchors: every link on it but Elsewhere's, which go to the old pages (lane F). */
+const layoutLinksOf = (rail: HTMLElement) =>
+  within(rail).queryAllByRole("link").filter((link) => link.closest(".v2-desk-elsewhere, .v2-desk-old-app") === null);
 
 function editOn(where: HTMLElement) {
   const toggle = within(where).getByRole("button", { name: DESK_COPY.editLayoutsName });
@@ -1374,7 +1445,8 @@ describe("layouts (behaviour 5)", () => {
     stubExtents({ wide: WIDE, regular: REGULAR });
     const { container } = drawDesk();
     const rail = railOf(container);
-    expect(within(rail).getAllByRole("link").map((link) => link.textContent)).toEqual([
+    expect(layoutLinksOf(rail).map((link) => link.textContent)).toEqual([
+      "Mind",
       "Today",
       "Week",
       "Quests",
@@ -1401,7 +1473,7 @@ describe("layouts (behaviour 5)", () => {
     expect(toggle.getAttribute("aria-label")).toBe(DESK_COPY.doneEditingName);
     expect(toggle.textContent).toBe(DESK_COPY.doneEditing);
     // The anchors give way to the list being managed: one column still.
-    expect(within(rail).queryAllByRole("link")).toHaveLength(0);
+    expect(layoutLinksOf(rail)).toHaveLength(0);
     const week = rowOf(rail, "week");
     expect(week.name.getAttribute("aria-expanded")).toBe("false");
     week.open();
@@ -1412,7 +1484,7 @@ describe("layouts (behaviour 5)", () => {
     expect(actions).toEqual(["up", "down", "hide"]);
     // Back at rest, the anchors again.
     press(toggle);
-    expect(within(rail).getAllByRole("link")).toHaveLength(4);
+    expect(layoutLinksOf(rail)).toHaveLength(5);
   });
 
   test("New layout from this one asks for a name in place, keeps an emoji, opens the layout made and pushes its address", () => {
@@ -1514,7 +1586,7 @@ describe("layouts (behaviour 5)", () => {
     press(mine.part("remove"));
     press(mine.part("confirm"));
     const desk = saved();
-    expect(desk.layouts.map((meta) => meta.id)).toEqual(["today", "week", "quests", "money", "u2"]);
+    expect(desk.layouts.map((meta) => meta.id)).toEqual(["mind", "today", "week", "quests", "money", "u2"]);
     expect(desk.current).toBe("money");
     expect(replaced.mock.calls.at(-1)?.[2]).toBe(deskHref("money", null));
     expect(spoken(container)).toBe(deskLine(DESK_COPY.layoutRemoved, { layout: "Mine 1" }));
@@ -1534,7 +1606,11 @@ describe("layouts (behaviour 5)", () => {
     expect(up.getAttribute("aria-disabled")).toBe("false");
     up.focus();
     press(up);
-    expect(saved().layouts.map((meta) => meta.id)).toEqual(["week", "today", "quests", "money"]);
+    expect(saved().layouts.map((meta) => meta.id)).toEqual(["mind", "week", "today", "quests", "money"]);
+    expect(document.activeElement).toBe(up);
+    expect(up.getAttribute("aria-disabled")).toBe("false");
+    press(up);
+    expect(saved().layouts.map((meta) => meta.id)).toEqual(["week", "mind", "today", "quests", "money"]);
     expect(document.activeElement).toBe(up);
     expect(up.getAttribute("aria-disabled")).toBe("true");
     expect(spoken(container)).toBe(deskLine(DESK_COPY.layoutMovedUp, { layout: "Week" }));
@@ -1542,7 +1618,7 @@ describe("layouts (behaviour 5)", () => {
     press(up);
     expect(window.localStorage.getItem(DESK_STORAGE_KEY)).toBe(text);
     press(week.part("down"));
-    expect(saved().layouts.map((meta) => meta.id)).toEqual(["today", "week", "quests", "money"]);
+    expect(saved().layouts.map((meta) => meta.id)).toEqual(["mind", "week", "today", "quests", "money"]);
   });
 
   test("Hide and Show for a built in layout; hiding the one on screen opens the next; the last one shown cannot be hidden", () => {
@@ -1567,7 +1643,7 @@ describe("layouts (behaviour 5)", () => {
     press(hide);
     expect(saved().hidden).toEqual([]);
 
-    for (const id of ["week", "quests", "today"]) {
+    for (const id of ["week", "quests", "today", "mind"]) {
       const row = rowOf(rail, id);
       row.open();
       press(row.part("hide"));
@@ -1576,7 +1652,7 @@ describe("layouts (behaviour 5)", () => {
     money.open();
     expect(money.part("hide")?.getAttribute("aria-disabled")).toBe("true");
     press(money.part("hide"));
-    expect(saved().hidden).toEqual(["week", "quests", "today"]);
+    expect(saved().hidden).toEqual(["week", "quests", "today", "mind"]);
   });
 
   test("Reset this layout is offered when the engine says it is changed, and asks once in place", () => {
@@ -1645,8 +1721,20 @@ function arrangeOpen(container: HTMLElement) {
   return { toggle, sheet: document.getElementById(toggle.getAttribute("aria-controls") as string) as HTMLElement };
 }
 
-const barTabs = (container: HTMLElement) =>
-  within(barOf(container)).getAllByRole("tab").map((tab) => tab.getAttribute("data-tab"));
+/**
+ * The bar's panes in order: the tabs it draws, then those under More (lane C:
+ * at most four tabs, and the front pane, are drawn; More lists the rest, the
+ * front one among them).
+ */
+const barTabs = (container: HTMLElement) => {
+  const bar = barOf(container);
+  const more = Array.from(bar.querySelectorAll<HTMLElement>("[data-more]")).map((item) => item.dataset.more ?? null);
+  const drawn = within(bar)
+    .getAllByRole("tab")
+    .map((tab) => tab.getAttribute("data-tab"))
+    .filter((pane) => !more.includes(pane));
+  return [...drawn, ...more];
+};
 
 function control(sheet: HTMLElement, pane: string, part: string) {
   return sheet.querySelector<HTMLButtonElement>(`[data-pane="${pane}"] [data-part="${part}"]`);
@@ -1809,8 +1897,8 @@ describe("two tabs of one desk (fix round 1, item 1)", () => {
     // No storage event reaches the first tab (it was asleep). Its next change:
     first.act({ type: "layout", id: "week" });
     const stored = parseTileSet(window.localStorage.getItem(DESK_STORAGE_KEY));
-    expect(stored.layouts.map((meta) => meta.id)).toEqual(["today", "week", "quests", "money", "u1"]);
-    expect(stored.layouts[4].title).toBe("Made in the second");
+    expect(stored.layouts.map((meta) => meta.id)).toEqual(["mind", "today", "week", "quests", "money", "u1"]);
+    expect(stored.layouts[5].title).toBe("Made in the second");
     expect(stored.current).toBe("week");
     expect(first.set.layouts.map((meta) => meta.id)).toContain("u1");
     expect(cookieValue(document.cookie)).toBe(encodeTileCookie(stored));
@@ -2113,7 +2201,7 @@ describe("the three-way merge before a write (fix round 2, item 3)", () => {
     );
     const theirs = renameLayout(base, "u2", "There");
     const merged = mergeThree(base, mine, theirs);
-    expect(ids(merged)).toEqual(["today", "week", "quests", "money", "u1", "u2", "u3"]);
+    expect(ids(merged)).toEqual(["mind", "today", "week", "quests", "money", "u1", "u2", "u3"]);
     expect(titleIn(merged, "u3")).toBe("Made here");
     expect(leafOf(arrangementOf(merged, "u3", "wide").tree, "status")).toBeNull();
     expect(titleIn(merged, "u2")).toBe("There");
@@ -2132,6 +2220,7 @@ describe("the three-way merge before a write (fix round 2, item 3)", () => {
     const engineNext = addLayout(theirs, "", "today", "regular").layouts.at(-1)?.id;
     expect(engineNext).toBe("u2");
     expect(merged.layouts.map((meta) => [meta.id, meta.title, meta.base])).toEqual([
+      ["mind", "Mind", "mind"],
       ["today", "Today", "today"],
       ["week", "Week", "week"],
       ["quests", "Quests", "quests"],
@@ -2169,6 +2258,7 @@ describe("the three-way merge before a write (fix round 2, item 3)", () => {
     const theirs = setCurrent(addLayout(base, "Two", "today", "regular"), "today");
     expect(ids(mergeThree(base, mine, theirs))).toEqual([
       "u1",
+      "mind",
       "today",
       "week",
       "quests",
@@ -2297,13 +2387,13 @@ describe("the three-way merge before a write (fix round 2, item 3)", () => {
     // The first tab never hears of it, and makes one of its own.
     first.act({ type: "addLayout", title: "Made in the first", from: "week", cls: "regular" });
     const stored = parseTileSet(window.localStorage.getItem(DESK_STORAGE_KEY));
-    expect(stored.layouts.slice(4).map((meta) => [meta.id, meta.title])).toEqual([
+    expect(stored.layouts.slice(5).map((meta) => [meta.id, meta.title])).toEqual([
       ["u1", "Made in the second"],
       ["u2", "Made in the first"],
     ]);
     expect(stored.current).toBe("u2");
     expect(first.set.current).toBe("u2");
-    expect(first.set.layouts.map((meta) => meta.id)).toEqual(["today", "week", "quests", "money", "u1", "u2"]);
+    expect(first.set.layouts.map((meta) => meta.id)).toEqual(["mind", "today", "week", "quests", "money", "u1", "u2"]);
   });
 });
 
@@ -2494,7 +2584,8 @@ describe("the rulings in the stylesheets", () => {
     ] as const) {
       const work = declsIn(SHEET, "[data-v2-root] .v2-desk-work", media);
       // The window less the 6px margin above and below, or the class's minimum.
-      expect(work.height, cls).toBe(`max(calc(100dvh - 12px), var(--v2-desk-${cls}-min-h))`);
+      // Less the heads-up band across the top (tutorial.css --v2-guide-h).
+      expect(work.height, cls).toBe(`max(calc(100dvh - 12px - var(--v2-guide-h, 0px)), var(--v2-desk-${cls}-min-h))`);
       expect(work["align-self"], cls).toBe("flex-start");
       expect(work["min-height"], cls).toBe(`var(--v2-desk-${cls}-min-h)`);
     }
@@ -2531,7 +2622,7 @@ describe("the rulings in the stylesheets", () => {
   test("a header's controls are quiet until asked for, and always there on a touch screen", () => {
     expect(declsIn(SHEET, "[data-v2-root] .v2-frame-close", null).opacity).toBe("0");
     expect(declsIn(SHEET, "[data-v2-root] .v2-frame-head:focus-within .v2-frame-max", null).opacity).toBe("1");
-    expect(declsIn(SHEET, "[data-v2-root] .v2-frame-max", "(hover: none)").opacity).toBe("1");
+    expect(declsIn(SHEET, "[data-v2-root] .v2-frame-max", "(hover: none), (pointer: coarse)").opacity).toBe("1");
   });
 
   test("a row's foot wraps between its parts in a pane, at every width (ruling 7)", () => {

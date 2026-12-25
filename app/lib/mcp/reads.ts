@@ -144,7 +144,20 @@ export async function getTasksSnapshot(
 ): Promise<TaskVitals & { doneThisWeek: number; missedThisWeek: number }> {
   const { supabase, ownerId } = scoped(userId);
   const today = await todayKey(supabase, ownerId);
-  const tasks = await listTasks(userId, {});
+  // Open tasks only, without the 200-row cap: listTasks(userId, {}) returns the
+  // 200 earliest-due rows of ANY status, so an account with 200+ old closed
+  // tasks counted zero. Undated and far-off tasks never count, so they stay out
+  // of the read and can't fill PostgREST's own row limit.
+  const { data: openRows, error: openError } = await supabase
+    .from("tasks")
+    .select("status, due_date")
+    .eq("user_id", ownerId)
+    .in("status", ["todo", "doing"])
+    .lte("due_date", addDaysKey(today, 7));
+  // A failed read must not look like "nothing overdue": guard() in route.ts
+  // turns the throw into a tool error.
+  if (openError) throw new Error(`could not read tasks: ${openError.message}`);
+  const tasks = (openRows ?? []) as Pick<TaskWithGroup, "status" | "due_date">[];
 
   // Monday-start week in the user's zone: `today` is already local.
   const dow = new Date(`${today}T00:00:00Z`).getUTCDay(); // 0=Sun
@@ -162,6 +175,8 @@ export async function getTasksSnapshot(
       .eq("user_id", ownerId)
       .gte("missed_at", weekStart),
   ]);
+  const weekError = doneRes.error ?? missedRes.error;
+  if (weekError) throw new Error(`could not read tasks: ${weekError.message}`);
 
   return {
     ...tasksSnapshot(tasks, today),

@@ -30,6 +30,13 @@ vi.mock("next/headers", () => ({
   cookies: () => Promise.resolve({ get: () => undefined }),
 }));
 
+const desk = vi.hoisted(() => ({ open: true }));
+vi.mock("@/app/lib/v2/live-switch", () => ({
+  get LIVE_DESK_OPEN() {
+    return desk.open;
+  },
+}));
+
 import { sampleDesk } from "@/app/lib/v2/fixtures/sample-desk";
 import { sampleWeek } from "@/app/lib/v2/fixtures/sample-week";
 import { EMPTY_TILE_SET, setCurrent, type TileSet } from "@/app/lib/v2/tiles";
@@ -70,6 +77,7 @@ function stubMedia(width: number, onRead?: () => void) {
 }
 
 beforeEach(() => {
+  desk.open = true;
   request.host = "127.0.0.1:3111";
   window.history.replaceState(null, "", "/v2/desk");
 });
@@ -162,7 +170,10 @@ const spoken = (container: HTMLElement) =>
 // ---------------------------------------------------------------- behaviour 1
 
 describe("the gate", () => {
+  // With the signed in desk closed this is the gate as it always was. Who gets
+  // in while it is open is __tests__/v2-access.test.ts.
   test("is not found with the flag off and no snapshot folder, or in production", () => {
+    desk.open = false;
     vi.stubEnv("V2_FIXTURES", "");
     vi.stubEnv("V2_LOCAL_SNAPSHOT", "");
     vi.stubEnv("VERCEL_ENV", "preview");
@@ -186,7 +197,7 @@ describe("the gate", () => {
 
   test("opens on the layout the address names, and on the desk's own for anything else", async () => {
     sample();
-    for (const id of ["today", "week", "quests", "money"]) {
+    for (const id of ["mind", "today", "week", "quests", "money"]) {
       const inner = await page({ layout: id });
       expect(inner.type).toBe(DeskClient);
       expect(inner.props.initial).toEqual(setCurrent(EMPTY_TILE_SET, id));
@@ -306,7 +317,8 @@ describe("one page, every layout", () => {
     stubMedia(2000);
     window.history.replaceState(null, "", "/v2/desk?layout=nowhere");
     const { container } = render(await page({ layout: "nowhere" }));
-    expect(layoutOn(container)).toBe("today");
+    // The desk's own opening layout, the Mind since Task G.
+    expect(layoutOn(container)).toBe("mind");
     await act(async () => {
       fireEvent.click(railLink(container, "Week"));
     });
@@ -317,7 +329,7 @@ describe("one page, every layout", () => {
       window.history.back();
       await popped;
     });
-    expect(layoutOn(container)).toBe("today");
+    expect(layoutOn(container)).toBe("mind");
   });
 
   test("leaves a click with a modifier to the anchor, which loads the address from the server", async () => {
@@ -340,7 +352,7 @@ describe("one page, every layout", () => {
     }
     expect(prevented).toBe(false);
     expect(pushed).not.toHaveBeenCalled();
-    expect(layoutOn(container)).toBe("today");
+    expect(layoutOn(container)).toBe("mind");
   });
 
   test("hands every link on the desk the layout on screen, not the one it was loaded on", async () => {
@@ -353,7 +365,7 @@ describe("one page, every layout", () => {
       );
     expect(weekLinks().length).toBeGreaterThan(0);
     for (const href of weekLinks()) {
-      expect(href).toMatch(new RegExp(`^/v2/desk\\?week=\\d{4}-\\d{2}-\\d{2}&layout=today&date=${PLANNED}$`));
+      expect(href).toMatch(new RegExp(`^/v2/desk\\?week=\\d{4}-\\d{2}-\\d{2}&layout=mind&date=${PLANNED}$`));
     }
     await act(async () => {
       fireEvent.click(railLink(container, "Week"));
@@ -415,7 +427,8 @@ describe("the first client render", () => {
     expect(recoverable).toEqual([]);
     // After the effects: wide, so what wide does not show is inert.
     const frame = (pane: string) => host.querySelector(`section[data-pane="${pane}"]`) as HTMLElement;
-    expect(frame("status").hasAttribute("inert")).toBe(false);
+    // The Mind layout: the Mind and the calendar are shown, the lanes are not.
+    expect(frame("mind").hasAttribute("inert")).toBe(false);
     expect(frame("lanes").hasAttribute("inert")).toBe(true);
     expect(host.innerHTML).not.toBe(served);
 

@@ -332,6 +332,32 @@ export async function listVaultNotePaths(
   }));
 }
 
+/** A vault's markdown paths, and a reader for any one of them, from a single tree fetch. */
+export interface VaultTree {
+  paths: string[];
+  /** One note's text, or null when the path is not in the tree. A blob is cached by its hash. */
+  read(path: string): Promise<string | null>;
+}
+
+// For a caller that lists the vault and then reads some of it (the desk's
+// Mind): readVaultNoteRaw would fetch the whole tree again for every note.
+// Fresh by default, as above.
+export async function openVaultTree(
+  credentials: VaultCredentials,
+  tag: string,
+  { fresh = true }: TreeFetchOptions = {},
+): Promise<VaultTree> {
+  const entries = await fetchTree(credentials, tag, { fresh });
+  const shas = new Map(entries.map((entry) => [entry.path, entry.sha]));
+  return {
+    paths: entries.map((entry) => entry.path),
+    read: async (path) => {
+      const sha = shas.get(path);
+      return sha === undefined ? null : fetchBlob(credentials, sha);
+    },
+  };
+}
+
 export async function readVaultNoteRaw(
   credentials: VaultCredentials,
   tag: string,

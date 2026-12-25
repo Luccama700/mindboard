@@ -18,6 +18,7 @@ import {
   type CaptureStamp,
   type VaultWriteCredentials,
 } from "./capture";
+import { isHtmlAttachment } from "@/app/lib/reels/detect";
 
 export const QUICK_NOTE_TEXT_MAX = 20_000;
 export const QUICK_NOTE_SOURCE_MAX = 200;
@@ -209,6 +210,9 @@ export function validateQuickNote(raw: unknown): Result<QuickNoteInput> {
   // A textual share (a .txt name, or an extension-less blob that sniffed as
   // text — how share sheets deliver links and selections) inlines into the
   // note body instead of becoming a .txt attachment embedded in an .md note.
+  // A .txt share that is really an HTML page (the Instagram login wall comes
+  // as "Instagram.txt") stays a file, so the capture route can drop it as a
+  // page dump instead of pasting the markup into the note.
   let title = "Quick note";
   let file: QuickFile | null = null;
   let fileText: string | null = null;
@@ -217,7 +221,9 @@ export function validateQuickNote(raw: unknown): Result<QuickNoteInput> {
     const shared = parsedFile.value;
     title = splitExtension(shared.name).base;
     const inlined =
-      shared.name.toLowerCase().endsWith(".txt") && shared.asText != null
+      shared.name.toLowerCase().endsWith(".txt") &&
+      shared.asText != null &&
+      !isHtmlAttachment(shared, shared.asText)
         ? [text, shared.asText.trim()].filter(Boolean).join("\n\n")
         : "";
     if (inlined && inlined.length <= QUICK_NOTE_TEXT_MAX) {

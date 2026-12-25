@@ -73,7 +73,7 @@ vi.mock("next/link", async () => {
 import { sampleDesk } from "@/app/lib/v2/fixtures/sample-desk";
 import {
   BUILT_IN_LAYOUTS,
-  EMPTY_TILE_SET,
+  EMPTY_TILE_SET as NEW_DESK,
   PANES,
   TILE_COPY,
   arrangementOf,
@@ -121,6 +121,12 @@ import type { TiledClass } from "@/app/v2/_desk/pane-frame";
 import { DESK_STORAGE_KEY } from "@/app/v2/_desk/persist";
 import { dockTarget, type DockTarget } from "@/app/v2/_desk/use-dock-drag";
 import { tilesReducer, type TilesAction, type TilesState } from "@/app/v2/_desk/use-tiles";
+
+// These tests drive the tile engine on a desk that opens on Today, as every
+// desk did before the Mind layout came on (Task G). The Mind layout is on the
+// rail here too; which layout a NEW desk opens on is pinned in
+// v2-mind-spine.test.ts.
+const EMPTY_TILE_SET = Object.freeze({ ...NEW_DESK, current: "today" }) as typeof NEW_DESK;
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -649,7 +655,7 @@ describe("the pane menu (behaviour 1)", () => {
     SHEET.walkRules((rule) => {
       if (!rule.selectors.some((selector) => /v2-frame-(tools|menu)/.test(selector))) return;
       const block = rule.parent?.type === "atrule" ? (rule.parent as AtRule).params : null;
-      if (block === null || block === "(hover: none)") return;
+      if (block === null || block === TOUCH_BLOCK) return;
       // A tiled class's block, or one that only applies from 1024px.
       const tiledOnly = [REGULAR_BLOCK, WIDE_BLOCK].includes(block) || /min-width: 1024px|1024px <= width|min-width: 1600px/.test(block);
       expect(tiledOnly, `${rule.selector} in ${block}`).toBe(true);
@@ -953,6 +959,8 @@ const DESK_CSS = readFileSync(path.join(ROOT, "app/v2/desk.css"), "utf8");
 const SHEET = postcss.parse(DESK_CSS, { from: "app/v2/desk.css" });
 const REGULAR_BLOCK = "(1024px <= width < 1600px)";
 const WIDE_BLOCK = "(min-width: 1600px)";
+/** Where a header's controls are always drawn: no hover, or a finger as the main pointer (lane C). */
+const TOUCH_BLOCK = "(hover: none), (pointer: coarse)";
 
 /** The first rule with this selector directly in the first media block of that query, or at the top level. */
 function declsIn(selector: string, media: string | null): Record<string, string> {
@@ -1025,11 +1033,11 @@ describe("where the menu is drawn", () => {
     ]) {
       expect(declsIn(selector, null).opacity, selector).toBe("1");
     }
-    expect(declsIn("[data-v2-root] .v2-frame-menu-button", "(hover: none)").opacity).toBe("1");
+    expect(declsIn("[data-v2-root] .v2-frame-menu-button", TOUCH_BLOCK).opacity).toBe("1");
     // The touch rule has the base rule's weight, so it must come after it to win.
     const at = (found: (node: postcss.ChildNode) => boolean) => (SHEET.nodes ?? []).findIndex(found);
     const base = at((node) => node.type === "rule" && node.selectors.includes("[data-v2-root] .v2-frame-menu-button"));
-    const touch = at((node) => node.type === "atrule" && node.name === "media" && node.params === "(hover: none)");
+    const touch = at((node) => node.type === "atrule" && node.name === "media" && node.params === TOUCH_BLOCK);
     expect(base).toBeGreaterThanOrEqual(0);
     expect(base).toBeLessThan(touch);
   });
@@ -1848,7 +1856,8 @@ describe("the drop overlay and the handles in the stylesheet", () => {
     expect(declsIn('[data-v2-root] .v2-desk-stage[data-dock] > .v2-dock[data-zone]', null).display).toBe("block");
     const words = declsIn("[data-v2-root] .v2-dock-words", null);
     // Small enough not to cover what is under it, in the display face, on a chip of the card.
-    expect(words.font).toBe("600 11px/1.3 var(--v2-display)");
+    // 12 px: nothing on the desk is under 12 (stage 1 type scale, DESIGN-CHECK-NOTES.md).
+    expect(words.font).toBe("600 12px/1.3 var(--v2-display)");
     expect(words.background).toBe("var(--v2-card)");
     expect(words.position).toBe("absolute");
     // The carried frame dims, at once, to a set opacity that is neither gone nor full.
@@ -2165,7 +2174,8 @@ describe("the last pass, items 2 to 8", () => {
   });
 
   test("on a touch screen wide enough to be tiled, the header's controls and the menu's items are a finger's size (item 8)", () => {
-    const media = "(hover: none) and (min-width: 1024px)";
+    // No hover, or a finger as the main pointer though the screen reports hover (lane C).
+    const media = "(hover: none) and (min-width: 1024px), (pointer: coarse) and (min-width: 1024px)";
     expect(declsIn("[data-v2-root] .v2-frame-head", media)["min-height"]).toBe("44px");
     for (const selector of [
       "[data-v2-root] .v2-frame-menu-button",
@@ -2174,7 +2184,7 @@ describe("the last pass, items 2 to 8", () => {
     ]) {
       expect(declsIn(selector, media), selector).toMatchObject({ width: "44px", height: "44px" });
     }
-    expect(declsIn("[data-v2-root] .v2-frame-tab", media)["min-height"]).toBe("44px");
+    expect(declsIn("[data-v2-root] .v2-frame-tab", media)).toMatchObject({ "min-width": "44px", "min-height": "44px" });
     expect(declsIn("[data-v2-root] .v2-frame-menu-item", media)["min-height"]).toBe("44px");
     expect(declsIn("[data-v2-root] .v2-frame-menu-list", media).top).toBe("48px");
     // Never on the phone, whose header is no row at all.

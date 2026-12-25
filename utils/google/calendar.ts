@@ -73,6 +73,18 @@ function isWritableRole(role: string | undefined): boolean {
   return role === "owner" || role === "writer";
 }
 
+/**
+ * Whether a 403 is Google's standing "not yours to read". It answers 403 for a
+ * rate or usage limit as well, and then the calendar is only missing for now.
+ */
+async function isPlainRefusal(response: Response): Promise<boolean> {
+  const body = (await response.json().catch(() => null)) as {
+    error?: { errors?: Array<{ reason?: string }> };
+  } | null;
+  const reason = body?.error?.errors?.[0]?.reason;
+  return reason === "forbidden" || reason === "insufficientPermissions";
+}
+
 async function fetchCalendarEvents(
   token: string,
   calendar: GoogleCalendarListEntry,
@@ -83,7 +95,7 @@ async function fetchCalendarEvents(
     timeMin: string;
     timeMax: string;
   },
-  { allowForbidden = false }: { allowForbidden?: boolean } = {},
+  { allowForbidden = false, onSkipped }: { allowForbidden?: boolean; onSkipped?: () => void } = {},
 ): Promise<CalendarEvent[]> {
   const url = new URL(
     `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
@@ -102,7 +114,10 @@ async function fetchCalendarEvents(
     },
   });
 
-  if (response.status === 403 && allowForbidden) return [];
+  if (response.status === 403 && allowForbidden) {
+    if (onSkipped !== undefined && !(await isPlainRefusal(response))) onSkipped();
+    return [];
+  }
   if (response.status === 401 || response.status === 403) {
     throw new GoogleCalendarConnectionError();
   }
@@ -313,6 +328,8 @@ async function getValidAccessToken(userId: string): Promise<string> {
   return refreshed.access_token;
 }
 
+// `onSkipped` is told when a calendar that could be read is missing from the
+// answer (a rate limit, say). One that was never the account's to read is not.
 export async function listEvents(
   userId: string,
   {
@@ -322,6 +339,7 @@ export async function listEvents(
     timeMin: string;
     timeMax: string;
   },
+  onSkipped?: () => void,
 ): Promise<CalendarEvent[]> {
   const token = await getValidAccessToken(userId);
   const url = new URL(
@@ -337,6 +355,7 @@ export async function listEvents(
   });
 
   if (response.status === 401 || response.status === 403) {
+    if (onSkipped !== undefined && !(await isPlainRefusal(response))) onSkipped();
     return fetchCalendarEvents(
       token,
       {
@@ -373,7 +392,7 @@ export async function listEvents(
         token,
         calendar,
         { timeMin, timeMax },
-        { allowForbidden: true },
+        { allowForbidden: true, onSkipped },
       ),
     ),
   );

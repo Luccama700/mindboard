@@ -1,0 +1,528 @@
+/* ============================================================================
+ * The phone (under 1024px): the next card at the top, the bottom bar, and what
+ * a phone needs that a big screen does not (fields, keyboard, edges).
+ *
+ * Imported by phone-nav.tsx. The rules that change another sheet's element win
+ * by a longer selector (the .v2-desk in front), never by which sheet came last.
+ * Colours are the scheme's tokens only. Nothing here slides.
+ *
+ * FROM TOP TO BOTTOM: the view's name (desk.css), the card, the pane, the
+ * panes of the view when it has more than one, and the bottom bar, which is the
+ * only one that keeps clear of the phone's own bar.
+ * ==========================================================================*/
+
+/* Neither is drawn on a big screen: the rail and the band say it there. */
+[data-v2-root] .v2-next,
+[data-v2-root] .v2-phone-nav {
+  display: none;
+}
+
+/* ---- while the desk is being read (app/v2/desk/loading.tsx) ---- */
+
+[data-v2-root] .v2-desk-loading {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100dvh;
+  padding-top: calc(60px + env(safe-area-inset-top));
+}
+
+[data-v2-root] .v2-desk-loading-card {
+  max-width: 640px;
+  margin: 0 12px;
+  padding: 18px 14px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 12px;
+  background: var(--v2-card);
+  color: var(--v2-ink-2);
+  font: 400 15px/1.35 var(--v2-text);
+}
+
+[data-v2-root] .v2-desk-loading-bar {
+  height: calc(57px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--v2-edge);
+  background: var(--v2-card);
+}
+
+@media (min-width: 1024px) {
+  [data-v2-root] .v2-desk-loading-bar {
+    display: none;
+  }
+}
+
+@media (width < 1024px) {
+  /* ---- the page never scrolls sideways, and gives way to the keyboard ---- */
+
+  [data-v2-root] .v2-desk[data-layout] {
+    height: calc(100dvh - var(--v2-keyboard, 0px));
+    margin-top: var(--v2-view-top, 0px);
+    overflow-x: clip;
+  }
+
+  /* While something is typed, what is left of the screen is the field's. */
+  [data-v2-root] .v2-desk[data-keyboard] > :is(.v2-phone-nav, .v2-desk-bar),
+  [data-v2-root] .v2-desk[data-keyboard] :is(.v2-guide-compact, .v2-moves) {
+    display: none;
+  }
+
+  /* The bars and their lists over the pane: a pane's own sticky bar is at 3. */
+  [data-v2-root] .v2-desk > .v2-desk-top {
+    z-index: 12;
+    padding-right: max(10px, env(safe-area-inset-right));
+    padding-left: max(10px, env(safe-area-inset-left));
+  }
+
+  /* On its side the phone's notch is at an edge: the pane and the notes keep
+     clear of it, as the bars do. */
+  [data-v2-root] .v2-desk > .v2-desk-work {
+    margin-right: env(safe-area-inset-right);
+    margin-left: env(safe-area-inset-left);
+  }
+
+  [data-v2-root] .v2-desk > .v2-desk-notes-compact {
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-left: max(16px, env(safe-area-inset-left));
+  }
+
+  /* The list of views holds a field (a view's name): it ends above the keyboard. */
+  [data-v2-root] .v2-desk[data-keyboard] .v2-desk-menu {
+    max-height: calc(100dvh - var(--v2-keyboard, 0px) - 70px - env(safe-area-inset-top));
+  }
+
+  /* Its own width is the dot's; a finger needs more. */
+  [data-v2-root] .v2-desk-top .v2-appearance-dot {
+    min-width: 44px;
+  }
+
+  /* A field scrolled into sight keeps its ring clear of the keyboard, and today
+     keeps a little air over it. */
+  [data-v2-root] .v2-desk :is(input, textarea) {
+    scroll-margin: 12px;
+  }
+
+  [data-v2-root] .v2-desk .v2-cal-aday[data-today] {
+    scroll-margin-top: 8px;
+  }
+
+  /* ---- the next card ---- */
+
+  [data-v2-root] .v2-desk .v2-guide-compact {
+    position: relative;
+    z-index: 5;
+    padding: 8px max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
+  }
+
+  /* The card says it here; the line is for a big screen's band. */
+  [data-v2-root] .v2-guide-row > .v2-headsup-compact {
+    display: none;
+  }
+
+  [data-v2-root] .v2-next {
+    display: block;
+  }
+
+  [data-v2-root] .v2-next-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    min-height: 56px;
+    padding: 8px 14px;
+    border: 1px solid var(--v2-edge);
+    border-radius: 12px;
+    background: var(--v2-card);
+    color: var(--v2-ink);
+    text-align: left;
+  }
+
+  [data-v2-root] .v2-next-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  [data-v2-root] .v2-next-when {
+    flex: none;
+    color: var(--v2-signal);
+    font: 600 18px/1.2 var(--v2-display);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Two lines at most: the whole title is one press away. */
+  [data-v2-root] .v2-next-title {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--v2-ink);
+    font: 600 18px/1.2 var(--v2-display);
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  [data-v2-root] .v2-next-title[data-none] {
+    color: var(--v2-ink-2);
+    font-size: 15px;
+  }
+
+  [data-v2-root] .v2-next-about {
+    color: var(--v2-ink-2);
+    font: 400 12px/1.35 var(--v2-text);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  /* What waits and how fresh, with room at its end for the ?. Each thing to
+     press is 44px tall itself, so two that wrap never share a finger's width. */
+  [data-v2-root] .v2-next-rest {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+    min-height: 44px;
+    padding: 0 44px 0 4px;
+    color: var(--v2-ink-2);
+    font: 400 12px/1.35 var(--v2-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-v2-root] .v2-next-rest :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    color: var(--v2-ink);
+    text-align: left;
+    text-decoration: underline dotted var(--v2-ink-3);
+    text-underline-offset: 3px;
+  }
+
+  [data-v2-root] .v2-next-fresh {
+    flex: 1 1 110px;
+    margin: 0;
+  }
+
+  [data-v2-root] .v2-next-offline {
+    margin: 6px 0 0;
+    padding: 8px 12px;
+    border: 1px solid var(--v2-edge);
+    border-radius: 10px;
+    background: var(--v2-card);
+    color: var(--v2-ink);
+    font: 400 12px/1.35 var(--v2-text);
+  }
+
+  [data-v2-root] .v2-desk .v2-guide-row > .v2-help-compact {
+    top: auto;
+    right: 0;
+    bottom: 6px;
+  }
+
+  /* Its panel opens down from the button, so what is left of the screen is
+     what is under it. */
+  [data-v2-root] .v2-desk .v2-help-compact .v2-help-panel {
+    max-height: calc(100dvh - 330px);
+  }
+
+  /* ---- the three moves: one row, in the flow, never over the board ---- */
+
+  [data-v2-root] .v2-desk > .v2-moves {
+    position: static;
+    /* A flex item's z-index counts even here, and 40 (tutorial.css) put the card
+       over the lists that open from the bars. */
+    z-index: auto;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 8px;
+    margin: 0 12px 6px;
+    padding: 6px 6px 6px 12px;
+  }
+
+  [data-v2-root] .v2-desk > .v2-moves > * {
+    grid-column: 1;
+  }
+
+  [data-v2-root] .v2-desk > .v2-moves > .v2-moves-actions {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+    align-self: center;
+  }
+
+  [data-v2-root] .v2-desk > .v2-moves .v2-moves-line {
+    font-size: 15px;
+  }
+
+  [data-v2-root] .v2-desk > .v2-moves[data-step="offer"] .v2-moves-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ---- the panes of the view, right above the bottom bar ---- */
+
+  [data-v2-root] .v2-desk > .v2-desk-bar {
+    z-index: 10;
+    padding: 0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
+  }
+
+  [data-v2-root] .v2-desk > .v2-desk-bar :is([role="tab"], .v2-desk-more-toggle, .v2-desk-arrange-toggle) {
+    min-height: 44px;
+  }
+
+  /* One pane is nothing to choose between: the bar goes, unless More asked for
+     its list of panes. */
+  [data-v2-root]
+    .v2-desk
+    > .v2-desk-bar:not(:has([role="tab"] + [role="tab"], .v2-desk-more, .v2-desk-arrange-toggle[aria-expanded="true"])) {
+    display: none;
+  }
+
+  /* ---- the bottom bar ---- */
+
+  [data-v2-root] .v2-phone-nav {
+    position: relative;
+    z-index: 11;
+    display: block;
+    flex: none;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--v2-card);
+    border-top: 1px solid var(--v2-edge);
+  }
+
+  [data-v2-root] .v2-phone-nav ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  [data-v2-root] .v2-phone-items {
+    display: flex;
+  }
+
+  [data-v2-root] .v2-phone-items li {
+    flex: 1 1 0;
+    min-width: 44px;
+  }
+
+  [data-v2-root] .v2-phone-items :is(a, button) {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    min-height: 56px;
+    color: var(--v2-ink-2);
+    font: 600 12px/1 var(--v2-display);
+    text-decoration: none;
+    touch-action: manipulation;
+  }
+
+  [data-v2-root] .v2-phone-items svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.75;
+  }
+
+  [data-v2-root] .v2-phone-items :is(a, button)[aria-current] {
+    color: var(--v2-signal);
+  }
+
+  [data-v2-root] .v2-phone-items :is(a, button)[aria-current]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 3px;
+    border-radius: 0 0 2px 2px;
+    background: var(--v2-accent);
+  }
+
+  [data-v2-root] .v2-phone-items button[aria-expanded="true"] {
+    color: var(--v2-ink);
+  }
+
+  [data-v2-root] .v2-phone-items :is(a, button):focus-visible {
+    outline-offset: -3px;
+  }
+
+  /* ---- More ---- */
+
+  [data-v2-root] .v2-phone-sheet {
+    position: absolute;
+    right: max(8px, env(safe-area-inset-right));
+    bottom: calc(100% + 6px);
+    left: max(8px, env(safe-area-inset-left));
+    max-height: calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--v2-edge);
+    border-radius: 14px;
+    background: var(--v2-card);
+  }
+
+  [data-v2-root] .v2-phone-sheet[hidden] {
+    display: none;
+  }
+
+  [data-v2-root] .v2-phone-sheet h2 {
+    margin: 0;
+    padding: 10px 12px 4px;
+    color: var(--v2-ink-3);
+    font: 600 12px/1.2 var(--v2-display);
+  }
+
+  [data-v2-root] .v2-phone-sheet p {
+    margin: 0;
+    padding: 0 12px 6px;
+    color: var(--v2-ink-2);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  [data-v2-root] .v2-phone-sheet ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 2px;
+  }
+
+  [data-v2-root] .v2-phone-sheet :is(a, button) {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 4px 12px;
+    border-radius: 10px;
+    color: var(--v2-ink);
+    font: 600 15px/1.2 var(--v2-display);
+    text-align: left;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  [data-v2-root] .v2-phone-sheet a[aria-current] {
+    color: var(--v2-signal);
+    background: var(--v2-card-2);
+  }
+
+  [data-v2-root] .v2-phone-sheet :is(a[aria-disabled="true"], button:disabled) {
+    color: var(--v2-ink-3);
+  }
+
+  [data-v2-root] .v2-phone-sheet :is(a, button):focus-visible {
+    outline-offset: -3px;
+  }
+
+  [data-v2-root] .v2-phone-acts {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--v2-edge);
+  }
+
+  [data-v2-root] .v2-phone-acts button {
+    color: var(--v2-ink-2);
+  }
+}
+
+/* A phone on its side is under 480px tall, and the bars and the card took all
+   but 63px of a 390px screen: what waits goes beside the card, and each bar is
+   one row of 44px. */
+@media (width < 1024px) and (height < 480px) {
+  [data-v2-root] .v2-desk > .v2-desk-top {
+    min-height: calc(44px + env(safe-area-inset-top));
+  }
+
+  [data-v2-root] .v2-desk .v2-guide-compact {
+    padding-top: 4px;
+    padding-bottom: 2px;
+  }
+
+  [data-v2-root] .v2-next {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    align-items: center;
+    column-gap: 12px;
+  }
+
+  [data-v2-root] .v2-next-offline {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    margin: 0 0 4px;
+    padding: 4px 12px;
+  }
+
+  [data-v2-root] .v2-next-card {
+    grid-row: 2;
+    grid-column: 1;
+    flex-flow: row wrap;
+    align-items: baseline;
+    justify-content: flex-start;
+    column-gap: 10px;
+    min-height: 44px;
+    padding: 9px 14px;
+  }
+
+  [data-v2-root] .v2-next-title {
+    -webkit-line-clamp: 1;
+  }
+
+  [data-v2-root] .v2-next-rest {
+    grid-row: 2;
+    grid-column: 2;
+    max-width: 42vw;
+  }
+
+  [data-v2-root] .v2-desk .v2-help-compact .v2-help-panel {
+    max-height: calc(100dvh - 180px - env(safe-area-inset-bottom));
+  }
+
+  /* The pane is wide enough here for the hours and far too short for them: the
+     row of days alone was taller than it. So the calendar stays the list it is
+     when the phone is upright, scrolled with the pane, and opens on today. */
+  [data-v2-root] .v2-desk .v2-pane-body > .v2-cal {
+    height: auto;
+  }
+
+  [data-v2-root] .v2-desk .v2-pane-body > .v2-cal > .v2-cal-grid,
+  [data-v2-root] .v2-desk .v2-pane-body > .v2-cal .v2-cal-legend,
+  [data-v2-root] .v2-desk .v2-pane-body > .v2-cal .v2-cal-week[data-days="near"] {
+    display: none;
+  }
+
+  [data-v2-root] .v2-desk .v2-pane-body > .v2-cal .v2-cal-week[data-days="week"] {
+    display: inline;
+  }
+
+  [data-v2-root] .v2-desk .v2-pane-body > .v2-cal > .v2-cal-agenda {
+    display: flex;
+    flex: none;
+    overflow: visible;
+  }
+
+  [data-v2-root] .v2-phone-items :is(a, button) {
+    flex-direction: row;
+    gap: 8px;
+    min-height: 44px;
+  }
+}
+
+/* iOS zooms into any field under 16px when it is focused, and in the installed
+   app the zoom stays. globals.css has the same floor for the old pages, but the
+   desk's own field rules are longer than it. !important because every one of
+   them, today's and the next, has to lose to it on a touch screen. */
+@media (pointer: coarse) {
+  [data-v2-root] :is(input:not([type="color"], [type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+    font-size: 16px !important;
+  }
+}

@@ -4,7 +4,7 @@ import { useMemo } from "react";
 
 import { MONEY_COPY, buildComingView, inDaysLabel, type MoneySpan } from "@/app/lib/v2/view/money";
 import { useDeskData } from "../../_desk/desk-data-provider";
-import { MoneyAgeLine, NoMoney, staleMark } from "./money-age";
+import { MoneyAgeLine, NoMoney, staleMark, useForecastTrouble } from "./money-age";
 
 /**
  * How far ahead this pane looks. It takes no option of its own, so it looks as
@@ -20,8 +20,10 @@ const COMING_SPAN: MoneySpan = 30;
  */
 export function ComingUpPane() {
   const { money } = useDeskData();
+  const trouble = useForecastTrouble();
   const view = useMemo(() => (money === null ? null : buildComingView(money, COMING_SPAN)), [money]);
   if (view === null) return <NoMoney />;
+  if (trouble !== null) return <p className="v2-pane-note">{trouble}</p>;
 
   return (
     <div className="v2-money v2-money-coming-up" data-stale={staleMark(view.age)}>

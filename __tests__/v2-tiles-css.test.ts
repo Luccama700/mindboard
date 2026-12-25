@@ -779,11 +779,12 @@ type Side = "first" | "second" | "zigzag";
 type Axes = "h" | "v" | "alternate";
 
 /**
- * Small enough that a 13 split chain one way still fits well inside 3840 by
- * 2160 (about 2433 by 1198), so its 40 sizes are 40 different extents along the
- * chain and not its minimum forty times over.
+ * Small enough that a 14 split chain one way (the pool since the Mind made
+ * fifteen panes) still fits well inside 3840 by 2160 (about 2259 by 1209), so
+ * its 40 sizes are 40 different extents along the chain and not its minimum
+ * forty times over.
  */
-const ROOMY_CHAIN_MIN = { w: 120, h: 80 };
+const ROOMY_CHAIN_MIN = { w: 100, h: 75 };
 
 /**
  * A chain of `depth` splits. `side` says which child the next split is, and
@@ -1041,7 +1042,7 @@ describe("behaviour 1 and 2: the same formula, proven against layoutTree", () =>
     expect(shares.free).toBeGreaterThan(500);
   });
 
-  test.each(CHAINS)("a 13 split chain down %s children along %s agrees at 40 sizes", (side, axes) => {
+  test.each(CHAINS)("a 14 split chain down %s children along %s agrees at 40 sizes", (side, axes) => {
     const rand = seeded(13);
     // The deeper side takes the larger share, or twelve more splits never fit
     // in what is left and every share is held at every size.
@@ -1205,7 +1206,7 @@ describe("behaviour 3: a maximized leaf, and no tree", () => {
 
 describe("behaviour 4: linear, and the pool is the only thing named", () => {
   test.each(CHAINS)(
-    "a 13 split chain down %s children along %s: under 24 KB, only the pool, no definition inside another",
+    "a 14 split chain down %s children along %s: under 24 KB, only the pool, no definition inside another",
     (side, axes) => {
       const { tree, specs } = chain(MAX_SPLITS, side, axes, 1 / 3);
       const layout = cssLayout(tree, null, specs, "regular");
@@ -1233,7 +1234,7 @@ describe("behaviour 4: linear, and the pool is the only thing named", () => {
     }
     // Past the first split, a level adds at most one term to each side of the
     // longest a<k>: its extent less the next a<k>, written twice.
-    const term = " - var(--v2-regular-a13)".length;
+    const term = " - var(--v2-regular-a14)".length;
     const steps = longest.slice(2).map((length, index) => length - longest[index + 1]);
     expect(Math.max(...steps)).toBeLessThanOrEqual(2 * term);
   });
@@ -1337,7 +1338,7 @@ describe("behaviour 5: only what the module wrote", () => {
 
   test("ratioVar takes a pre-order index inside the pool and nothing else", () => {
     expect(ratioVar("wide", 3)).toBe("--v2-wide-r3");
-    expect(ratioVar("regular", MAX_SPLITS)).toBe("--v2-regular-r13");
+    expect(ratioVar("regular", MAX_SPLITS)).toBe("--v2-regular-r14");
     for (const index of [0, MAX_SPLITS + 1, 1.5, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => ratioVar("wide", index)).toThrow();
     }
@@ -1441,9 +1442,9 @@ describe("propertyRules: the pool, registered", () => {
     expect(registry.size).toBe(2 * perScope);
     expect(registry.get("--v2-wide-w")).toBe("length");
     expect(registry.get("--v2-wide-h")).toBe("length");
-    expect(registry.get("--v2-regular-a13")).toBe("length");
+    expect(registry.get("--v2-regular-a14")).toBe("length");
     expect(registry.get("--v2-wide-r1")).toBe("number");
-    expect(registry.has("--v2-wide-a14")).toBe(false);
+    expect(registry.has("--v2-wide-a15")).toBe(false);
     expect(registry.has("--v2-wide-a0")).toBe(false);
   });
 

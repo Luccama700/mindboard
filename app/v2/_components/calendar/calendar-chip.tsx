@@ -5,6 +5,32 @@ import { Fragment, type CSSProperties } from "react";
 import { identityTokens } from "@/app/lib/v2/view/appearance";
 import { CALENDAR_COPY, type CalendarChip } from "@/app/lib/v2/view/calendar";
 import { useAppearance } from "../appearance-root";
+import { useMind, type MindFocus } from "../mind/context";
+
+/**
+ * How a block reads while a concern on the Mind is in focus: "lit" when its
+ * calendar is the focused concern's, "dim" when it is another group's, and
+ * nothing when no concern is in focus or no group carries its calendar
+ * (unmapped blocks stay neutral, plan 4.1). A planned block has no calendar: it
+ * reads by the task it is for, and stays neutral when no group has that task.
+ * By ids only, never by a title.
+ */
+export function focusMark(
+  focus: MindFocus | null,
+  calendarId: string | null,
+  taskId: string | null = null,
+): "lit" | "dim" | undefined {
+  if (focus === null) return undefined;
+  if (taskId !== null && focus.tasks !== undefined) {
+    if (focus.tasks.lit.includes(taskId)) return "lit";
+    if (focus.tasks.dim.includes(taskId)) return "dim";
+    return undefined;
+  }
+  if (focus.calendars === undefined || calendarId === null) return undefined;
+  if (focus.calendars.lit.includes(calendarId)) return "lit";
+  if (focus.calendars.dim.includes(calendarId)) return "dim";
+  return undefined;
+}
 
 /**
  * A calendar's colour as the four identity tokens, exactly as a list row takes
@@ -54,6 +80,7 @@ export function CalendarChipItem({
   placed: boolean;
 }) {
   const { tokens } = useAppearance();
+  const { focus } = useMind();
   const planned = chip.kind === "planned";
 
   const lines: Array<[className: string, text: string | null]> = [
@@ -80,6 +107,7 @@ export function CalendarChipItem({
     <li
       className="v2-cal-chip"
       data-kind={chip.kind}
+      data-focus={focusMark(focus, chip.calendarId, chip.taskId)}
       data-before={chip.continuesBefore ? "" : undefined}
       data-after={chip.continuesAfter ? "" : undefined}
       style={style}

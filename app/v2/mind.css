@@ -1,0 +1,796 @@
+/* The Mind pane.
+ *
+ * TOKENS ONLY. No colour is spelled out here (v2-appearance.test.ts walks every
+ * sheet in app/v2): a group's colour arrives as data, inline, in
+ * --v2-mind-dot, and is shown as a 6 px dot before the title and a light tint
+ * of the whole card. Never a thick border on one side.
+ *
+ * THE PANE DECIDES, NOT THE WINDOW. Every width rule asks the `v2-pane`
+ * container (desk.css). From 900 px of pane, regions sit on a 12 column grid
+ * at the column, row and width the pane works out from what was saved
+ * (engine.ts regionPlaces: no two share a cell, and the grid reads in reading
+ * order, row then column). Nothing is packed into gaps: `dense` drew later
+ * regions before earlier ones. Under 900 px they stack full width in the same
+ * order, and widening the pane restores the grid exactly, because nothing was
+ * rewritten.
+ *
+ * TYPE: the look's five sizes about 1.25 apart (--mind-f1 to --mind-f5: 12,
+ * 15, 19, 24, 30 px). The pane uses three of them, one step larger in room
+ * view. MOTION: 140 ms for a press, 280 ms for a light level or focus change,
+ * on opacity, colour and shadow, never on a transform, so reduced motion has
+ * nothing to take away but the fade.
+ *
+ * THE NIGHT SKY (look verdict, tuned). Its colours are not spelled out here
+ * either: each --mind-* surface is a mix of the scheme's own tokens, so the
+ * board darkens toward the verdict's values on the dark schemes and stays
+ * readable on Paper. The light a card gives comes from its data (days since
+ * its note was touched, data-light 0 to 3 from the pane), in the hue of the
+ * card's group, or the accent when it has none. Three parts of the verdict
+ * wait on Lucca's yes and are off until then: the glow shadows (opt in with
+ * data-mind-glow on the pane), the per-place hues and the amber now-line.
+ */
+
+[data-v2-root] .v2-mind {
+  --mind-f1: 12px;
+  --mind-f2: 15px;
+  --mind-f3: 19px;
+  --mind-f4: 24px;
+  --mind-f5: 30px;
+  /* the verdict's surfaces, from the scheme's own tokens */
+  --mind-ground: color-mix(in srgb, var(--v2-card) 30%, var(--v2-page));
+  --mind-card-lit: color-mix(in srgb, var(--v2-card-2) 45%, var(--v2-card));
+  --mind-card-cold: color-mix(in srgb, var(--v2-page) 55%, var(--v2-card));
+  --mind-rule: color-mix(in srgb, var(--v2-edge) 55%, var(--v2-card));
+  --mind-ink-cold: color-mix(in srgb, var(--v2-ink-2) 75%, var(--v2-ink));
+  /* the three the pane uses: f1, f2, f3 (literal, so the 12 px floor reads) */
+  --v2-mind-small: 12px;
+  --v2-mind-body: 15px;
+  --v2-mind-head: 19px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+  padding: 12px;
+  background: var(--mind-ground);
+  font-size: var(--v2-mind-body);
+}
+
+[data-v2-root] .v2-mind[data-room] {
+  /* one step up: f2, f3, f4 */
+  --v2-mind-small: 15px;
+  --v2-mind-body: 19px;
+  --v2-mind-head: 24px;
+}
+
+/* ---- the bar: Undo is always here */
+
+[data-v2-root] .v2-mind-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-v2-root] .v2-mind-button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 8px;
+  background: var(--v2-card);
+  color: var(--v2-ink);
+  font-size: var(--v2-mind-body);
+  transition: background-color var(--v2-quick) var(--v2-ease);
+}
+
+[data-v2-root] .v2-mind-button:hover {
+  background: var(--v2-card-2);
+}
+
+[data-v2-root] .v2-mind-button[aria-pressed="true"] {
+  border-color: var(--v2-accent);
+  background: color-mix(in srgb, var(--v2-accent) 16%, var(--v2-card));
+}
+
+[data-v2-root] .v2-mind-button[aria-disabled="true"] {
+  color: var(--v2-ink-3);
+}
+
+[data-v2-root] .v2-mind-link-button {
+  padding: 2px 4px;
+  color: var(--v2-ink-2);
+  font-size: var(--v2-mind-small);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+[data-v2-root] .v2-mind-more {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+  color: var(--v2-ink-2);
+  font-size: var(--v2-mind-body);
+  line-height: 1;
+}
+
+[data-v2-root] .v2-mind-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+[data-v2-root] .v2-mind-field input {
+  min-height: 32px;
+  min-width: 0;
+  flex: 1 1 12em;
+  padding: 4px 8px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 8px;
+  background: var(--v2-page);
+  color: var(--v2-ink);
+  font: inherit;
+}
+
+[data-v2-root] .v2-mind-locked,
+[data-v2-root] .v2-mind-empty {
+  position: relative;
+  color: var(--v2-ink-2);
+  font-size: var(--v2-mind-small);
+}
+
+/* ---- regions: stacked by default, a grid when the pane is wide */
+
+[data-v2-root] .v2-mind-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@container v2-pane (width >= 900px) {
+  [data-v2-root] .v2-mind-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  [data-v2-root] .v2-mind-region {
+    grid-column: var(--v2-mind-col, auto) / span var(--v2-mind-span, 12);
+    grid-row: var(--v2-mind-row, auto);
+  }
+}
+
+[data-v2-root] .v2-mind-region,
+[data-v2-root] .v2-mind-tray {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--mind-rule);
+  border-radius: 12px;
+  background: var(--mind-ground);
+  transition: background-color var(--v2-quick) var(--v2-ease);
+}
+
+[data-v2-root] .v2-mind-region[data-drop-target] {
+  background: var(--v2-card-2);
+}
+
+[data-v2-root] .v2-mind-region-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-v2-root] .v2-mind-region-name {
+  margin: 0;
+  font: 600 var(--v2-mind-small) / 1.2 var(--v2-display);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--v2-ink-2);
+}
+
+[data-v2-root] .v2-mind-region-count {
+  flex: 1 1 auto;
+  color: var(--v2-ink-3);
+  font-size: var(--v2-mind-small);
+}
+
+/* ---- cards: they flow in order and wrap */
+
+[data-v2-root] .v2-mind-cards,
+[data-v2-root] .v2-mind-tray-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-v2-root] .v2-mind-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 11px 14px 10px;
+  border: 1px solid var(--mind-rule);
+  border-radius: 14px;
+  background: var(--v2-card);
+  /* up and down is the browser's scroll; to the left is the swipe that mutes */
+  touch-action: pan-y pinch-zoom;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  --mind-h: var(--v2-mind-dot, var(--v2-accent));
+  transition:
+    opacity var(--v2-std) var(--v2-ease),
+    background var(--v2-std) var(--v2-ease),
+    border-color var(--v2-std) var(--v2-ease),
+    box-shadow var(--v2-std) var(--v2-ease);
+}
+
+[data-v2-root] .v2-mind-card[data-size="2"] {
+  grid-column: span 2;
+}
+
+/* A group's colour: a light tint of the whole card, and the dot. */
+[data-v2-root] .v2-mind-card[data-tinted] {
+  background: color-mix(in srgb, var(--v2-mind-dot) 12%, var(--v2-card));
+}
+
+[data-v2-root] .v2-mind-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--v2-mind-dot);
+}
+
+[data-v2-root] .v2-mind-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-v2-root] .v2-mind-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: 700 var(--v2-mind-body) / 1.25 var(--v2-text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* ---- light levels: how recently the note was touched (data-light, the pane)
+   3 lit today, 2 warm 1 to 3 days, 1 cooling 4 to 8, 0 left alone 9+. */
+[data-v2-root] .v2-mind-card[data-light="3"] {
+  border-color: color-mix(in srgb, var(--mind-h) 60%, transparent);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--mind-h) 14%, transparent),
+      color-mix(in srgb, var(--mind-h) 6%, transparent)
+    ),
+    var(--mind-card-lit);
+}
+
+[data-v2-root] .v2-mind-card[data-light="2"] {
+  border-color: color-mix(in srgb, var(--mind-h) 30%, transparent);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--mind-h) 6%, transparent),
+      color-mix(in srgb, var(--mind-h) 2%, transparent)
+    ),
+    var(--v2-card);
+}
+
+[data-v2-root] .v2-mind-card[data-light="1"] {
+  border-color: color-mix(in srgb, var(--mind-h) 15%, var(--mind-rule));
+  background: var(--v2-card);
+}
+
+[data-v2-root] .v2-mind-card[data-light="0"] {
+  background: var(--mind-card-cold);
+}
+
+[data-v2-root] .v2-mind-card[data-light="0"] .v2-mind-card-title {
+  color: var(--mind-ink-cold);
+  font-weight: 400;
+}
+
+/* On a lit or warm card the faint ink drops under 4.5:1, so meta lifts. */
+[data-v2-root] .v2-mind-card[data-light="3"] .v2-mind-card-tag,
+[data-v2-root] .v2-mind-card[data-light="2"] .v2-mind-card-tag {
+  color: var(--v2-ink-2);
+}
+
+/* The glow of lit and warm cards: off until Lucca says yes (VERDICT.md). */
+[data-v2-root] [data-mind-glow] .v2-mind-card[data-light="3"] {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--mind-h) 8%, transparent),
+    0 14px 40px -16px color-mix(in srgb, var(--mind-h) 55%, transparent);
+}
+
+[data-v2-root] [data-mind-glow] .v2-mind-card[data-light="2"] {
+  box-shadow: 0 12px 34px -20px color-mix(in srgb, var(--mind-h) 55%, transparent);
+}
+
+[data-v2-root] .v2-mind-card-line {
+  color: var(--v2-ink-2);
+  font-size: var(--v2-mind-small);
+  overflow-wrap: anywhere;
+}
+
+/* A laptop pane: the title and one line. */
+@container v2-pane (width < 1200px) {
+  [data-v2-root] .v2-mind-card-line + .v2-mind-card-line {
+    display: none;
+  }
+}
+
+[data-v2-root] .v2-mind-card-tag {
+  color: var(--v2-ink-3);
+  font-size: var(--v2-mind-small);
+}
+
+[data-v2-root] .v2-mind-pile ul {
+  margin: 0;
+  padding: 0 0 0 12px;
+  font-size: var(--v2-mind-small);
+}
+
+/* states: a card never lies about the thing it points at. No opacity on
+   text: done is struck through in the faint ink, unread is dotted (a dash
+   already means a drop socket and a planned block). */
+[data-v2-root] .v2-mind-card[data-state="done"] {
+  background: var(--mind-card-cold);
+}
+
+[data-v2-root] .v2-mind-card[data-state="done"] .v2-mind-card-title {
+  color: var(--v2-ink-3);
+  font-weight: 400;
+  text-decoration: line-through 1px;
+}
+
+[data-v2-root] .v2-mind-card[data-state="missing"] {
+  background: transparent;
+}
+
+[data-v2-root] .v2-mind-card[data-state="missing"] .v2-mind-card-title,
+[data-v2-root] .v2-mind-card[data-state="unread"] .v2-mind-card-title {
+  color: var(--v2-ink-2);
+}
+
+[data-v2-root] .v2-mind-card[data-state="unread"] {
+  border-style: dotted;
+}
+
+/* focus on a concern: the rest steps back. The one opacity the verdict
+   allows on text, because it is temporary and the focus keeps full ink. */
+[data-v2-root] .v2-mind-card[data-dimmed] {
+  opacity: 0.16;
+}
+
+[data-v2-root] .v2-mind-card[data-focused] {
+  border-color: var(--v2-accent);
+}
+
+/* dragging: the lifted card follows the pointer and lets it through */
+[data-v2-root] .v2-mind-card[data-lifted] {
+  z-index: 2;
+  pointer-events: none;
+  border-color: var(--v2-accent);
+  cursor: grabbing;
+}
+
+[data-v2-root] .v2-mind-card[data-held] {
+  border-color: var(--v2-accent);
+  border-style: dashed;
+}
+
+[data-v2-root] .v2-mind[data-dragging="touch"] {
+  touch-action: none;
+}
+
+[data-v2-root] .v2-mind-card[data-pile-target] {
+  outline: 2px solid var(--v2-accent);
+  outline-offset: 2px;
+}
+
+/*
+ * The insertion line and the verb are drawn out of the flow, on the edge of
+ * what they mark. Anything that took space while a drag is live would move the
+ * region or card under the pointer, so the target would flicker between two
+ * places and a drop near an edge could land nowhere.
+ */
+[data-v2-root] .v2-mind-insert {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--v2-accent);
+  pointer-events: none;
+}
+
+[data-v2-root] .v2-mind-insert[data-at="before"] {
+  top: -6px;
+}
+
+[data-v2-root] .v2-mind-insert[data-at="after"] {
+  bottom: -6px;
+}
+
+/* what letting go will do */
+[data-v2-root] .v2-mind-verb {
+  position: absolute;
+  z-index: 1;
+  top: -11px;
+  right: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--v2-accent);
+  color: var(--v2-on-accent);
+  font-size: var(--v2-mind-small);
+  font-weight: 700;
+}
+
+/* ---- menus and the sheet */
+
+[data-v2-root] .v2-mind-menu {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 0;
+  padding: 4px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 8px;
+  background: var(--v2-card-2);
+  list-style: none;
+}
+
+[data-v2-root] .v2-mind-menu button,
+[data-v2-root] .v2-mind-sheet-option {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: var(--v2-mind-body);
+}
+
+[data-v2-root] .v2-mind-menu button:hover,
+[data-v2-root] .v2-mind-sheet-option:hover {
+  background: var(--v2-card);
+}
+
+[data-v2-root] .v2-mind-sheet {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 70%;
+  overflow: auto;
+  padding: 12px;
+  border-top: 1px solid var(--v2-edge);
+  border-radius: 12px 12px 0 0;
+  background: var(--v2-card);
+}
+
+[data-v2-root] .v2-mind-sheet ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Big enough for a finger, on a finger. */
+@media (pointer: coarse) {
+  [data-v2-root] .v2-mind-button,
+  [data-v2-root] .v2-mind-more,
+  [data-v2-root] .v2-mind-link-button,
+  [data-v2-root] .v2-mind-menu button,
+  [data-v2-root] .v2-mind-sheet-option,
+  [data-v2-root] .v2-mind-field input {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-v2-root] .v2-mind-card,
+  [data-v2-root] .v2-mind-button,
+  [data-v2-root] .v2-mind-region {
+    transition: opacity var(--v2-quick) linear;
+  }
+}
+
+/*
+ * Stage 1 fix pass.
+ *
+ * A row of cards (more than one grid column) takes its insertion line between
+ * two cards, upright; one column takes it across, as before.
+ */
+[data-v2-root] .v2-mind-insert[data-axis="x"] {
+  top: 0;
+  bottom: 0;
+  right: auto;
+  left: auto;
+  width: 3px;
+  height: auto;
+}
+
+[data-v2-root] .v2-mind-insert[data-axis="x"][data-at="before"] {
+  top: 0;
+  left: -6px;
+}
+
+[data-v2-root] .v2-mind-insert[data-axis="x"][data-at="after"] {
+  bottom: 0;
+  right: -6px;
+}
+
+/* the held card stays in its place, dimmed; a copy follows the pointer */
+[data-v2-root] .v2-mind-card[data-lifted] {
+  border-style: dashed;
+  background: transparent;
+  color: var(--v2-ink-3);
+}
+
+[data-v2-root] .v2-mind-ghost {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 280px;
+  padding: 8px 12px;
+  border: 1px solid var(--v2-accent);
+  border-radius: 12px;
+  background: var(--v2-card);
+  color: var(--v2-ink);
+  font: 700 15px/1.25 var(--v2-text);
+  pointer-events: none;
+}
+
+[data-v2-root] .v2-mind-ghost-verb {
+  color: var(--v2-accent);
+  font: 600 12px/1.3 var(--v2-display);
+}
+
+/* what a drop said that is not a change on the board: seen, not only heard */
+[data-v2-root] .v2-mind-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 10px;
+  background: var(--v2-card);
+  font-size: var(--v2-mind-small);
+}
+
+/* Undo stays on screen: the bar sticks to the top of what scrolls */
+[data-v2-root] .v2-mind-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding-block: 6px;
+  background: var(--v2-page);
+}
+
+/* On a narrow board the thought field is many screens down: a way to it on top */
+[data-v2-root] .v2-mind-to-thought {
+  min-height: 44px;
+  text-align: start;
+}
+
+@container v2-pane (width >= 760px) {
+  [data-v2-root] .v2-mind-to-thought {
+    display: none;
+  }
+}
+
+/* Wider and Narrower only mean something on the wide grid */
+@container v2-pane (width < 900px) {
+  [data-v2-root] [data-mind-wide-only] {
+    display: none;
+  }
+}
+
+[data-v2-root] .v2-mind-muted summary {
+  cursor: pointer;
+  font-size: var(--v2-mind-small);
+}
+
+[data-v2-root] .v2-mind-muted ul {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--v2-mind-small);
+}
+
+[data-v2-root] .v2-mind-muted li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+/* the sheet scrolls inside the screen, above the phone bar */
+[data-v2-root] .v2-mind-sheet {
+  position: sticky;
+  inset: auto 0 0 0;
+  max-height: min(70vh, calc(100dvh - 140px));
+  overflow-y: auto;
+}
+
+/* A region's Open / Close region is a quiet control, not a link in the text. */
+[data-v2-root] .v2-mind-region-head .v2-mind-link-button {
+  color: var(--v2-ink-3);
+  text-decoration: none;
+}
+
+[data-v2-root] .v2-mind-region-head .v2-mind-link-button:hover,
+[data-v2-root] .v2-mind-region-head .v2-mind-link-button:focus-visible {
+  color: var(--v2-ink);
+  text-decoration: underline;
+}
+
+/* A card long untouched reads as quiet, never as switched off. */
+[data-v2-root] .v2-mind-card[data-light="0"] .v2-mind-card-title {
+  color: var(--v2-ink-2);
+  font-weight: 600;
+}
+
+/* The tray is a short list, lighter than a region: title and Place in... on one line. */
+[data-v2-root] .v2-mind-tray-list .v2-mind-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: transparent;
+  border-style: dashed;
+}
+
+[data-v2-root] .v2-mind-tray-list .v2-mind-card-title {
+  font-weight: 600;
+}
+
+[data-v2-root] .v2-mind-tray-list .v2-mind-link-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/*
+ * Moving things, stage 2.
+ *
+ * Swipe left on a touch screen: the card follows the finger, and what letting
+ * go will do rides on its right edge, in the room the card left.
+ */
+[data-v2-root] .v2-mind-card[data-swiping] {
+  z-index: 1;
+}
+
+[data-v2-root] .v2-mind-swipe {
+  position: absolute;
+  inset: 0 auto 0 calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 84px;
+  padding: 4px 8px;
+  border: 1px dashed var(--v2-edge);
+  border-radius: 10px;
+  color: var(--v2-ink-2);
+  font-size: var(--v2-mind-small);
+  pointer-events: none;
+}
+
+[data-v2-root] .v2-mind-swipe[data-ready] {
+  border: 1px solid var(--v2-accent);
+  background: var(--v2-accent);
+  color: var(--v2-on-accent);
+  font-weight: 700;
+}
+
+/*
+ * A region is dragged by its header, and its width by its corner. The outline
+ * is out of the flow, so showing it never moves what is under the pointer.
+ */
+[data-v2-root] .v2-mind-grid {
+  position: relative;
+}
+
+[data-v2-root] .v2-mind-region-head {
+  cursor: grab;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+[data-v2-root] .v2-mind-region[data-region-held] {
+  border-style: dashed;
+  border-color: var(--v2-accent);
+}
+
+[data-v2-root] .v2-mind-region-outline {
+  position: absolute;
+  z-index: 2;
+  border: 2px solid var(--v2-accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--v2-accent) 12%, transparent);
+  pointer-events: none;
+}
+
+[data-v2-root] .v2-mind-region-size {
+  display: none;
+}
+
+@container v2-pane (width >= 900px) {
+  [data-v2-root] .v2-mind-region-size {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: block;
+    width: 18px;
+    height: 18px;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+
+  [data-v2-root] .v2-mind-region-size::after {
+    content: "";
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    width: 8px;
+    height: 8px;
+    border-bottom-right-radius: 6px;
+    background: linear-gradient(135deg, transparent 50%, var(--v2-ink-3) 50%);
+  }
+}
+
+/* A finger's corner reaches into the gaps around it: inside the region it stays
+   clear of the middle of the header's own buttons, which a closed one ends in. */
+@media (pointer: coarse) {
+  [data-v2-root] .v2-mind-muted summary {
+    padding: 13px 0;
+  }
+
+  [data-v2-root] .v2-mind-region-size {
+    right: -12px;
+    bottom: -22px;
+    width: 44px;
+    height: 44px;
+  }
+
+  [data-v2-root] .v2-mind-region-size::after {
+    right: 16px;
+    bottom: 26px;
+  }
+}
+
+/* where a found note is, beside its title */
+[data-v2-root] .v2-mind-find-path {
+  color: var(--v2-ink-2);
+  font-size: var(--v2-mind-small);
+  overflow-wrap: anywhere;
+}

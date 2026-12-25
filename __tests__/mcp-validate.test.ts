@@ -386,6 +386,19 @@ describe("validateDailyLog / validateUpdateSettings", () => {
     expect(validateUpdateSettings({ wakeStartHour: 7, wakeEndHour: 23 }).ok).toBe(true);
   });
 
+  test("rejects a zone name the regex allows but Intl does not know", async () => {
+    const { validateUpdateSettings } = await import("@/app/lib/mcp/validate");
+    // Shaped like an IANA name, so the regex alone passed it and the typo was
+    // stored, then sent to Google Calendar as-is.
+    expect(validateUpdateSettings({ timezone: "America/SaoPaulo" }).ok).toBe(false);
+    expect(validateUpdateSettings({ timezone: "Mars/Olympus_Mons" }).ok).toBe(false);
+    expect(validateUpdateSettings({ timezone: "America/Sao_Paulo" })).toEqual({
+      ok: true,
+      value: { timezone: "America/Sao_Paulo" },
+    });
+    expect(validateUpdateSettings({ timezone: "UTC" }).ok).toBe(true);
+  });
+
   test("bounds streamMaxTasks to 3-15", async () => {
     const { validateUpdateSettings } = await import("@/app/lib/mcp/validate");
     expect(validateUpdateSettings({ streamMaxTasks: 3 }).ok).toBe(true);

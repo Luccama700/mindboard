@@ -1,10 +1,11 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 
 import { CALENDAR_COPY, type CalendarView } from "@/app/lib/v2/view/calendar";
 import { useAppearance } from "../appearance-root";
-import { CalendarChipItem, calendarIdentity } from "./calendar-chip";
+import { useMind } from "../mind/context";
+import { CalendarChipItem, calendarIdentity, focusMark } from "./calendar-chip";
 
 /** One day track: never narrower than nothing, never widened by its content. */
 const TRACK = "minmax(0, 1fr)";
@@ -36,8 +37,18 @@ const yesNo = (value: boolean) => (value ? "yes" : "no");
  * `role="list"` out loud, because a list with its bullets styled away is no
  * longer a list to Safari's screen reader.
  */
-export function CalendarGrid({ view }: { view: CalendarView }) {
+export function CalendarGrid({
+  view,
+  onHourPx,
+}: {
+  view: CalendarView;
+  /** Told the height of one drawn hour, in px, whenever it changes. */
+  onHourPx?: (px: number) => void;
+}) {
   const { tokens } = useAppearance();
+  const { focus, planDrop } = useMind();
+  const windowMinutes = view.toMinute - view.fromMinute;
+  const lines = useHourHeight(view, onHourPx);
   const tracks = {
     "--v2-cal-all": view.days.map(() => TRACK).join(" "),
     "--v2-cal-near": view.days.map((day) => (day.near ? TRACK : NO_TRACK)).join(" "),
@@ -80,6 +91,7 @@ export function CalendarGrid({ view }: { view: CalendarView }) {
                 )}
                 data-before={span.continuesBefore ? "" : undefined}
                 data-after={span.continuesAfter ? "" : undefined}
+                data-focus={focusMark(focus, span.calendarId)}
                 title={span.title}
                 style={
                   {
@@ -104,7 +116,7 @@ export function CalendarGrid({ view }: { view: CalendarView }) {
             </span>
           ))}
         </div>
-        <div className="v2-cal-lines" aria-hidden="true">
+        <div ref={lines} className="v2-cal-lines" aria-hidden="true">
           {view.hours.map((hour) => (
             <span key={hour.label} style={{ "--v2-cal-at": hour.top } as CSSProperties} />
           ))}
@@ -121,7 +133,16 @@ export function CalendarGrid({ view }: { view: CalendarView }) {
             // for such a child an end line left to "auto" is the grid's edge.
             style={{ gridColumn: `${index + 2} / ${index + 3}` }}
           >
-            <div className="v2-cal-plane">
+            <div
+              className="v2-cal-plane"
+              // Today's hours take a "Plan for" drop from the Mind (Task G):
+              // the drag reads the minutes this box spans to know the slot.
+              data-plan-date={day.isToday && day.covered ? day.date : undefined}
+              data-plan-from={day.isToday && day.covered ? view.fromMinute : undefined}
+              data-plan-to={day.isToday && day.covered ? view.toMinute : undefined}
+              // Another day says why it takes no drop yet, instead of nothing.
+              data-plan-later={day.isToday ? undefined : ""}
+            >
               <ul
                 role="list"
                 aria-label={day.label}
@@ -145,6 +166,23 @@ export function CalendarGrid({ view }: { view: CalendarView }) {
                   <li className="v2-cal-unknown">{CALENDAR_COPY.notCovered}</li>
                 )}
               </ul>
+              {planDrop?.date === day.date && windowMinutes > 0 && (
+                // Where a held card would be planned, and what letting go
+                // does. For the eye only: the Mind says the drop aloud.
+                <p
+                  className="v2-cal-drop"
+                  aria-hidden="true"
+                  data-refused={planDrop.refused ? "" : undefined}
+                  style={
+                    {
+                      "--v2-cal-at": (planDrop.minute - view.fromMinute) / windowMinutes,
+                      "--v2-cal-span": planDrop.minutes / windowMinutes,
+                    } as CSSProperties
+                  }
+                >
+                  {planDrop.label}
+                </p>
+              )}
               {day.isToday && view.nowTop !== null && (
                 <p
                   className="v2-cal-now"
@@ -161,4 +199,46 @@ export function CalendarGrid({ view }: { view: CalendarView }) {
       </div>
     </div>
   );
+}
+
+/**
+ * THE ONE THING THE CALENDAR MEASURES: how tall an hour is drawn.
+ *
+ * The hour lines' box is the same box the view's fractions are fractions of (it
+ * sits under the same inset as a day's plane), so its height over the window's
+ * hours is the hour the chips are really drawn at. The view deals the overlap
+ * columns on it (`buildCalendarView`'s `hourPx`), and decides everything else
+ * itself.
+ *
+ * Measured before paint, then again whenever the box changes size. A box with
+ * no height (the grid is display: none while the pane is an agenda, and jsdom
+ * lays nothing out) reports nothing, and the view keeps dealing on the last
+ * real height, or on the thinnest hour when there has been none.
+ *
+ * READ AS `clientHeight`, the layout height, never a bounding box: the desk
+ * glides its frames with transforms, and a box read mid glide is the scaled
+ * one. `clientHeight` is rounded to a whole px, so one px comes off before the
+ * hour is worked out, which can only make the deal more cautious.
+ */
+function useHourHeight(view: CalendarView, onHourPx?: (px: number) => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const hours = (view.toMinute - view.fromMinute) / 60;
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null || onHourPx === undefined || !(hours > 0)) return;
+    const report = () => {
+      const height = element.clientHeight - 1;
+      if (Number.isFinite(height) && height > 0) onHourPx(height / hours);
+    };
+    report();
+    if (typeof ResizeObserver === "undefined") return;
+    // What the observer hands over is not read: the box is read again, the
+    // same way as before paint.
+    const observer = new ResizeObserver(report);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hours, onHourPx]);
+
+  return ref;
 }

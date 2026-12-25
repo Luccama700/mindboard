@@ -1,0 +1,427 @@
+/* What a chosen look changes, on top of the sheets that draw each thing.
+ *
+ * TOKENS ONLY, like every sheet here. The colours come from the root's inline
+ * custom properties (app/lib/v2/view/look.ts, lookTokens) and each rule falls
+ * back to what the thing was before, so a browser that chose nothing paints
+ * what it always did.
+ *
+ * It is loaded by the layout, and mind.css by the Mind's pane after it, so a
+ * rule here that has to win over mind.css says one class or attribute more.
+ */
+
+/* --------------------------------------------------------------------- now */
+
+[data-v2-root] .v2-cal-now {
+  border-top-color: var(--v2-now, var(--v2-accent));
+}
+
+[data-v2-root] .v2-cal-now::before {
+  background: var(--v2-now, var(--v2-accent));
+}
+
+[data-v2-root] .v2-cal-now span {
+  color: var(--v2-now-ink, var(--v2-signal));
+}
+
+[data-v2-root] .v2-now::before {
+  background: linear-gradient(var(--v2-edge), var(--v2-now, var(--v2-accent)) 50%, var(--v2-edge));
+}
+
+[data-v2-root] .v2-now::after {
+  background: var(--v2-now, var(--v2-accent));
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--v2-now, var(--v2-accent)) 20%, transparent);
+  animation-name: v2-breathe-now;
+}
+
+@keyframes v2-breathe-now {
+  50% {
+    box-shadow: 0 0 0 11px color-mix(in srgb, var(--v2-now, var(--v2-accent)) 7%, transparent);
+  }
+}
+
+[data-v2-root] .v2-now em,
+[data-v2-root] .v2-now span {
+  color: var(--v2-now-ink, var(--v2-signal));
+}
+
+/* ------------------------------------------------------------------ places */
+
+/* A region names its place's tokens (placeStyle). With no colour for it, both
+   names are empty and every fallback below is what mind.css drew. */
+[data-v2-root] .v2-mind .v2-mind-region {
+  border-color: color-mix(in srgb, var(--mind-place, var(--mind-rule)) 34%, var(--mind-rule));
+}
+
+[data-v2-root] .v2-mind .v2-mind-region .v2-mind-region-name {
+  color: var(--mind-place-ink, var(--v2-ink-2));
+}
+
+/* While a card is held over it the ground is card-2, where only the inks are
+   measured. */
+[data-v2-root] .v2-mind .v2-mind-region[data-drop-target] .v2-mind-region-name {
+  color: var(--v2-ink-2);
+}
+
+/* The light a card gives is its place's. A group keeps its own colour as the dot. */
+[data-v2-root] .v2-mind-region .v2-mind-card {
+  --mind-h: var(--mind-place, var(--v2-mind-dot, var(--v2-accent)));
+}
+
+/* Text the accent or the faint ink wrote where neither is measured: what a held
+   card says it will do, and the small word on a card tinted by its group. */
+[data-v2-root] .v2-mind-ghost .v2-mind-ghost-verb {
+  color: var(--v2-signal);
+}
+
+[data-v2-root] .v2-mind-card[data-tinted]:not([data-light], [data-lifted], [data-state="done"], [data-state="missing"]) .v2-mind-card-tag {
+  color: var(--v2-ink-2);
+}
+
+/* The full tint is 14%. A page in the middle of the range has less room before
+   the text on the card stops reading, and the root then says how much. */
+[data-v2-root][style*="--v2-tint"] .v2-mind-card[data-tinted]:not([data-light], [data-lifted], [data-state="done"], [data-state="missing"]) {
+  background: color-mix(in srgb, var(--v2-mind-dot) var(--v2-tint-dot), var(--v2-card));
+}
+
+/* Room view while it is on: the accent under a word. */
+[data-v2-root][style*="--v2-tint"] .v2-mind-button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--v2-accent) var(--v2-tint), var(--v2-card));
+}
+
+[data-v2-root][style*="--v2-tint"] .v2-mind-card[data-light="3"]:not([data-lifted], [data-state="done"], [data-state="missing"]) {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--mind-h) var(--v2-tint), transparent),
+      color-mix(in srgb, var(--mind-h) var(--v2-tint-low), transparent)
+    ),
+    var(--mind-card-lit);
+}
+
+[data-v2-root][style*="--v2-tint"] .v2-mind-card[data-light="2"]:not([data-lifted], [data-state="done"], [data-state="missing"]) {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--mind-h) var(--v2-tint-low), transparent),
+      color-mix(in srgb, var(--mind-h) var(--v2-tint-faint), transparent)
+    ),
+    var(--v2-card);
+}
+
+/* -------------------------------------------------------------------- glow */
+
+/* Off is the default and draws nothing. --v2-wash is how much of any hue the
+   ground can carry under its text, so the light never costs a word. */
+[data-v2-root][data-v2-glow] .v2-mind .v2-mind-region:not([data-drop-target]) {
+  background:
+    radial-gradient(
+      62% 78% at 32% 40%,
+      color-mix(in srgb, var(--mind-place, var(--v2-accent)) var(--v2-glow-share), transparent),
+      transparent 76%
+    ),
+    var(--mind-ground);
+}
+
+[data-v2-root][data-v2-glow="soft"] {
+  --v2-glow-share: var(--v2-wash-soft);
+}
+
+[data-v2-root][data-v2-glow="full"] {
+  --v2-glow-share: var(--v2-wash);
+}
+
+[data-v2-root][data-v2-glow] .v2-mind-region .v2-mind-region-count,
+[data-v2-root][data-v2-glow] .v2-mind .v2-mind-region-head .v2-mind-link-button {
+  color: var(--v2-ink-2);
+}
+
+[data-v2-root][data-v2-glow] .v2-mind-card[data-light="3"]:not([data-lifted]) {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--mind-h) 8%, transparent),
+    0 10px 30px -18px color-mix(in srgb, var(--mind-h) 50%, transparent);
+}
+
+[data-v2-root][data-v2-glow="full"] .v2-mind-card[data-light="3"]:not([data-lifted]) {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--mind-h) 16%, transparent),
+    0 14px 40px -14px color-mix(in srgb, var(--mind-h) 70%, transparent);
+}
+
+[data-v2-root][data-v2-glow="full"] .v2-mind-card[data-light="2"]:not([data-lifted]) {
+  box-shadow: 0 12px 34px -18px color-mix(in srgb, var(--mind-h) 55%, transparent);
+}
+
+/* ----------------------------------------------------------------- spacing */
+
+/* Only the space around things. No control gets smaller, so a finger's target
+   is the same on every setting. */
+[data-v2-root][data-v2-density="compact"] .v2-mind,
+[data-v2-root][data-v2-density="compact"] .v2-mind-grid {
+  gap: 8px;
+}
+
+[data-v2-root][data-v2-density="compact"] .v2-mind {
+  padding: 6px;
+}
+
+[data-v2-root][data-v2-density="compact"] .v2-mind-region,
+[data-v2-root][data-v2-density="compact"] .v2-mind-tray {
+  gap: 5px;
+  padding: 7px;
+}
+
+[data-v2-root][data-v2-density="compact"] .v2-mind-card {
+  gap: 2px;
+  padding: 6px 10px;
+}
+
+[data-v2-root][data-v2-density="compact"] .v2-stop {
+  padding-bottom: 10px;
+}
+
+[data-v2-root][data-v2-density="compact"] .v2-stop:last-child::before {
+  bottom: 10px;
+}
+
+[data-v2-root][data-v2-density="compact"] .v2-lit {
+  padding: 10px 12px 12px;
+}
+
+[data-v2-root][data-v2-density="compact"] .v2-pane .v2-row {
+  padding: 6px 10px;
+}
+
+[data-v2-root][data-v2-density="compact"] .v2-quests-row,
+[data-v2-root][data-v2-density="compact"] .v2-quests-lane,
+[data-v2-root][data-v2-density="compact"] .v2-money-due {
+  padding: 6px 10px;
+}
+
+[data-v2-root][data-v2-density="roomy"] .v2-mind,
+[data-v2-root][data-v2-density="roomy"] .v2-mind-grid {
+  gap: 18px;
+}
+
+[data-v2-root][data-v2-density="roomy"] .v2-mind-region,
+[data-v2-root][data-v2-density="roomy"] .v2-mind-tray {
+  gap: 12px;
+  padding: 16px;
+}
+
+[data-v2-root][data-v2-density="roomy"] .v2-mind-card {
+  gap: 7px;
+  padding: 16px 18px;
+}
+
+[data-v2-root][data-v2-density="roomy"] .v2-stop {
+  padding-bottom: 28px;
+}
+
+[data-v2-root][data-v2-density="roomy"] .v2-stop:last-child::before {
+  bottom: 28px;
+}
+
+[data-v2-root][data-v2-density="roomy"] .v2-pane .v2-row {
+  padding: 15px 18px;
+}
+
+[data-v2-root][data-v2-density="roomy"] .v2-quests-row,
+[data-v2-root][data-v2-density="roomy"] .v2-quests-lane,
+[data-v2-root][data-v2-density="roomy"] .v2-money-due {
+  padding: 15px 18px;
+}
+
+/* ------------------------------------------------------------------- text size */
+
+/* text-size.css has every size of text. This is the one box that is exactly as
+   tall as its line: an all day bar. */
+[data-v2-root][data-v2-text] .v2-cal-allday {
+  grid-auto-rows: calc(22px * var(--v2-type));
+}
+
+/* ------------------------------------------------------- the way in, one tap */
+
+[data-v2-root] .v2-desk-top .v2-appearance-dot {
+  width: 44px;
+}
+
+[data-v2-root] .v2-desk-top .v2-appearance-dot span {
+  width: 20px;
+  height: 20px;
+}
+
+/* --------------------------------------------------------------- the panel */
+
+[data-v2-root] .v2-panel.v2-look {
+  gap: 20px;
+  max-height: 72dvh;
+  padding-top: 0;
+  padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+
+/* The top and the preview stay while the choices scroll under them. */
+[data-v2-root] .v2-look-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 -18px;
+  padding: 10px 18px 12px;
+  border-bottom: 1px solid var(--v2-edge);
+  background: var(--v2-card);
+}
+
+[data-v2-root] .v2-look-top .v2-quiet,
+[data-v2-root] .v2-look-wide {
+  min-height: 44px;
+}
+
+[data-v2-root] .v2-look-tools {
+  display: flex;
+}
+
+/* From 1024px the panel stands at the right, so the desk itself is the preview. */
+@media (min-width: 1024px) {
+  [data-v2-root] .v2-sheet:has(> .v2-look) {
+    align-items: stretch;
+    justify-content: flex-end;
+    background: transparent;
+  }
+
+  [data-v2-root] .v2-panel.v2-look {
+    width: 400px;
+    max-height: none;
+  }
+}
+
+[data-v2-root] .v2-look-preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 12px;
+  background: var(--v2-page);
+}
+
+/* The Mind's own classes draw it, inside a strip instead of a pane. */
+[data-v2-root] .v2-look-preview .v2-mind {
+  display: contents;
+}
+
+[data-v2-root] .v2-look-preview .v2-mind-region {
+  gap: 6px;
+  padding: 8px;
+}
+
+[data-v2-root] .v2-look-preview .v2-mind-card {
+  padding: 7px 10px;
+  cursor: default;
+}
+
+[data-v2-root] .v2-look-now {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--v2-now-ink, var(--v2-signal));
+  font: 600 12px/1.2 var(--v2-display);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-v2-root] .v2-look-now::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  background: var(--v2-now, var(--v2-accent));
+}
+
+[data-v2-root] .v2-look-segments {
+  display: flex;
+  gap: 6px;
+}
+
+[data-v2-root] .v2-look-segments button,
+[data-v2-root] .v2-look-wide {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 10px;
+  background: var(--v2-card-2);
+  color: var(--v2-ink);
+  font-size: 15px;
+}
+
+[data-v2-root] .v2-look-segments button[aria-pressed="true"] {
+  border-color: var(--v2-accent);
+  color: var(--v2-signal);
+  box-shadow: inset 0 0 0 1px var(--v2-accent);
+}
+
+[data-v2-root] .v2-look .v2-swatch[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--v2-accent);
+}
+
+[data-v2-root] .v2-look-places {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 10px;
+}
+
+[data-v2-root] .v2-look-places .v2-field span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-v2-root] .v2-look-saved {
+  display: flex;
+  gap: 6px;
+}
+
+[data-v2-root] .v2-look-saved .v2-swatch {
+  flex: 1;
+  min-width: 0;
+}
+
+[data-v2-root] .v2-look-saved .v2-swatch-name {
+  overflow-wrap: anywhere;
+}
+
+[data-v2-root] .v2-look-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--v2-edge);
+  border-radius: 10px;
+  background: var(--v2-page);
+  color: var(--v2-ink);
+  /* 16px: under it, an iPhone zooms the page when the field is tapped. */
+  font: 400 16px/1.2 var(--v2-text);
+}
+
+/* The rail is longer than a laptop's window, and this is its last thing: it
+   stays at the foot of what is shown, so colours are one press away there too. */
+@media (min-width: 1024px) {
+  /* The band across the top is one line in 40px, whatever the text size. */
+  [data-v2-root] .v2-guide-compact {
+    --v2-type: 1;
+  }
+
+  [data-v2-root] .v2-desk-rail .v2-rail-appearance {
+    position: sticky;
+    /* The rail's own bottom padding, so nothing shows under it. */
+    bottom: -24px;
+    z-index: 1;
+    flex: none;
+    min-height: 44px;
+    margin-inline: -8px;
+    padding: 0 16px;
+    border-radius: 0;
+    background: var(--v2-page);
+    color: var(--v2-ink-2);
+  }
+}

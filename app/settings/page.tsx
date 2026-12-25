@@ -231,7 +231,7 @@ export default async function SettingsPage() {
       </section>
 
       {isDeploymentOwner(user.id, process.env) && (
-        <section className="space-y-3">
+        <section id="share-links" className="scroll-mt-28 space-y-3">
           <SectionRuler label="taiga share links" />
           <TaigaShareLinks userId={user.id} />
         </section>
@@ -259,7 +259,7 @@ export default async function SettingsPage() {
         <DataFlows />
       </section>
 
-      <section className="space-y-4">
+      <section id="your-data" className="scroll-mt-28 space-y-4">
         <SectionRuler label="your data" />
         <YourData isOwner={isDeploymentOwner(user.id, process.env)} />
       </section>

@@ -2,6 +2,7 @@
 // so they unit-test directly (mirrors how app/lib/snapshots/* stays pure). The
 // DB-touching propose/confirm code in writes.ts composes these.
 
+import { safeTimeZone } from "@/app/_components/date-utils";
 import { formatMoney } from "@/app/_components/money";
 import {
   formatRecurrence,
@@ -776,7 +777,9 @@ export function validateUpdateSettings(
   const out: UpdateSettingsInput = {};
   if (raw.timezone !== undefined) {
     const tz = typeof raw.timezone === "string" ? raw.timezone.trim() : "";
-    if (!tz || tz.length > 64 || !TIMEZONE_RE.test(tz)) {
+    // The regex only checks the shape; safeTimeZone asks Intl whether the zone
+    // exists, as the Settings form does (app/actions/settings.ts).
+    if (!tz || tz.length > 64 || !TIMEZONE_RE.test(tz) || !safeTimeZone(tz)) {
       return { ok: false, error: "invalid timezone (use an IANA name like America/New_York)" };
     }
     out.timezone = tz;

@@ -43,7 +43,7 @@ export function doneSpan(value: string | undefined): QuestSpan {
 export function DonePane({ options }: PaneBodyProps) {
   const span = doneSpan(options.span);
   const view = useQuestsView(span);
-  const { quests } = useDeskData();
+  const { quests, trouble } = useDeskData();
   if (view === null || quests === null) return <NoQuests />;
 
   const { done } = view;
@@ -54,7 +54,7 @@ export function DonePane({ options }: PaneBodyProps) {
     return (
       <div className="v2-quests v2-quests-done">
         {through !== null && <p className="v2-quests-through">{through}</p>}
-        <QuestsNote text={QUESTS_COPY.noHistory} />
+        <QuestsNote text={trouble?.done ?? QUESTS_COPY.noHistory} />
       </div>
     );
   }

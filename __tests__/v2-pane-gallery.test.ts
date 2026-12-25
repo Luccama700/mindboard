@@ -54,6 +54,7 @@ import {
 } from "@/app/lib/v2/view/desk";
 import { NOT_TODAY_VISIBLE, TODAY_COPY } from "@/app/lib/v2/view/today";
 import { DayProvider } from "@/app/v2/_components/day-provider";
+import { MIND_COPY, MIND_PANE_BODIES } from "@/app/v2/_components/mind/mind-pane";
 import { MONEY_PANE_BODIES } from "@/app/v2/_components/money/money-panes";
 import { QUEST_PANE_BODIES } from "@/app/v2/_components/quests/quest-panes";
 import { SnapshotError } from "@/app/v2/_components/snapshot-error";
@@ -69,8 +70,9 @@ const ROOT = path.resolve(__dirname, "..");
 /** What `notFound()` throws, as Next spells it (http-access-fallback.js). */
 const NOT_FOUND_DIGEST = "NEXT_HTTP_ERROR_FALLBACK;404";
 
-/** The fourteen panes of the plan's table, in its order. */
-const FOURTEEN = [
+/** The fifteen panes of the plan's table, in its order: the Mind first since stage 1a. */
+const FIFTEEN = [
+  "mind",
   "today",
   "status",
   "past-due",
@@ -180,8 +182,14 @@ function emptyDesk(): DeskScreenData {
 // ---------------------------------------------------------------- behaviour 5
 
 describe("the registry", () => {
-  test("knows the fourteen panes of the plan, in its order", () => {
-    expect([...KNOWN_PANE_IDS]).toEqual(FOURTEEN);
+  test("knows the fifteen panes of the plan, in its order", () => {
+    expect([...KNOWN_PANE_IDS]).toEqual(FIFTEEN);
+  });
+
+  test("answers the Mind id with the Mind's own body", () => {
+    expect(paneBody("mind")).toBe(MIND_PANE_BODIES.mind);
+    expect(paneBody("mind")).not.toBe(NotBuilt);
+    expect(Object.keys(MIND_PANE_BODIES)).toEqual(["mind"]);
   });
 
   test("answers each of the five day ids with a real body", () => {
@@ -217,7 +225,7 @@ describe("the registry", () => {
   // The same function for the same id on every call, or a re-render would hand
   // React a new component type and remount the body, losing its own state.
   test("answers the same body for the same id every time", () => {
-    for (const id of [...FOURTEEN, "nothing"]) {
+    for (const id of [...FIFTEEN, "nothing"]) {
       expect(paneBody(id), id).toBe(paneBody(id));
     }
   });
@@ -735,6 +743,37 @@ describe("the gallery page", () => {
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(container.querySelector('.v2-pane[data-pane="status"] .v2-said')).not.toBeNull();
   });
+
+  test("draws the Mind pane on the sample, at every size the gallery is asked for", async () => {
+    sample();
+    for (const [w, h] of [
+      ["230", "300"],
+      ["464", "600"],
+      ["1300", "700"],
+    ]) {
+      const inner = await page({ pane: "mind", w, h });
+      expect(inner.props.data.mind).not.toBeNull();
+      const { container, unmount } = render(inner);
+      const box = container.querySelector('.v2-pane[data-pane="mind"]') as HTMLElement;
+      expect(box, `${w} by ${h}`).not.toBeNull();
+      expect(box.style.width).toBe(`${w}px`);
+      // Lane E filled the stub in: the board is drawn, never the stub's line.
+      expect(box.querySelector("[data-mind-pane] [data-mind-region]"), `${w} by ${h}`).not.toBeNull();
+      expect(box.textContent).not.toBe(MIND_COPY.loading);
+      expect(box.textContent).not.toBe(DESK_COPY.notBuilt);
+      unmount();
+    }
+  });
+
+  test("a snapshot folder holds no vault, so the Mind pane says it needs the live source", async () => {
+    await local(SNAPSHOT_FOLDER);
+    const inner = await page({ pane: "mind" });
+    expect(inner.type).toBe(GalleryClient);
+    expect(inner.props.data.mind).toBeNull();
+    const { container } = render(inner);
+    const box = container.querySelector('.v2-pane[data-pane="mind"]') as HTMLElement;
+    expect(box.textContent).toBe(MIND_COPY.needsLive);
+  });
 });
 
 // ---------------------------------------------------------------- behaviour 6
@@ -932,7 +971,7 @@ describe("a leaf sizes by its pane", () => {
     }
     // The one that would have flipped, and the check that it would have: the
     // title's size in the side column, against `.v2-row .v2-row-title`.
-    expect(valueOf(v2, DESKTOP, `${BOTH} .v2-row b.v2-row-title`, "font-size")).toBe("14px");
+    expect(valueOf(v2, DESKTOP, `${BOTH} .v2-row b.v2-row-title`, "font-size")).toBe("15px");
     const title = { sheet: 0, line: 0 };
     const rowTitle = specificity("[data-v2-root] .v2-row .v2-row-title");
     expect(wins(specificity(`${BOTH} .v2-row b`), title, rowTitle, { sheet: 0, line: 1 })).toBe(

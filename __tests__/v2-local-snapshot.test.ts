@@ -709,11 +709,15 @@ describe("how the screen dresses it", () => {
     ]);
   });
 
-  test("tags each candidate with its own group's name and colour", () => {
+  test("tags each open task with its own group's name and colour, one with an hour of its own too", () => {
     expect(data.tags).toEqual({
       "ta-essay": { label: "Reading", color: "#7C9BFF" },
       "ta-ledger": { label: "Shop", color: "#2FD6A3" },
+      "ta-clinic": { label: "Reading", color: "#7C9BFF" },
+      "ta-pushed": { label: "Shop", color: "#2FD6A3" },
+      "ta-synced": { label: "Shop", color: "#2FD6A3" },
     });
+    expect(data.placed?.map((task) => task.id).sort()).toEqual(["ta-clinic", "ta-pushed", "ta-synced"]);
   });
 
   test("has no feeds and the document's feed labels", () => {
@@ -749,7 +753,8 @@ describe("the other account's tasks, groups and income sources", () => {
     expect(everything).not.toContain(OTHER);
     expect(everything).not.toContain(GROUP_THEIRS);
     expect(data.input.candidates.map((candidate) => candidate.id)).not.toContain("ta-theirs");
-    expect(Object.values(data.tags).map((tag) => tag.label)).toEqual(["Reading", "Shop"]);
+    expect(data.placed?.map((task) => task.id)).not.toContain("ta-theirs");
+    expect([...new Set(Object.values(data.tags).map((tag) => tag.label))]).toEqual(["Reading", "Shop"]);
   });
 
   // The income sources ARE scoped, and this is what that buys: the other

@@ -19,6 +19,7 @@ import { describe, expect, test } from "vitest";
 import {
   BUILT_IN_LAYOUTS,
   MAX_LAYOUTS,
+  MIND_LAYOUT_ON,
   PANES,
   TILES_MIN_WIDTH,
   TILE_COPY,
@@ -60,7 +61,9 @@ const REFERENCE: Record<"regular" | "wide", Workspace> = {
 
 const CLASSES: ScreenClass[] = ["compact", "regular", "wide"];
 const TILED: Array<"regular" | "wide"> = ["regular", "wide"];
-const BASES: BuiltInLayoutId[] = ["today", "week", "quests", "money"];
+// Every base a default is built for. The Mind's are checked here like the
+// others although its layout is off the rail until MIND_LAYOUT_ON flips.
+const BASES: BuiltInLayoutId[] = ["mind", "today", "week", "quests", "money"];
 
 // Built from their code points rather than typed in, so this file does not
 // itself contain the characters it is looking for.
@@ -225,10 +228,10 @@ describe("minSize", () => {
     expect(minSize(column(), PANES)).toEqual({ w: 320, h: 1094 });
   });
 
-  test("all fourteen panes need no more than one row or one column of them", () => {
+  test("all fifteen panes need no more than one row or one column of them", () => {
     const ids = PANES.map((pane) => pane.id);
-    expect(minSize(line("h", ids), PANES)).toEqual({ w: 3648, h: 320 });
-    expect(minSize(line("v", ids), PANES)).toEqual({ w: 320, h: 2728 });
+    expect(minSize(line("h", ids), PANES)).toEqual({ w: 4014, h: 320 });
+    expect(minSize(line("v", ids), PANES)).toEqual({ w: 360, h: 3054 });
   });
 
   test("the catalog is the specs when none are given", () => {
@@ -500,8 +503,9 @@ describe("zoneAt and zoneRect", () => {
 // ------------------------------------------------------------- the catalog
 
 describe("the catalog", () => {
-  test("names the fourteen panes in the order of the plan's table", () => {
+  test("names the fifteen panes in the order of the plan's table, the Mind first", () => {
     expect(PANES.map((pane) => pane.id)).toEqual([
+      "mind",
       "today",
       "status",
       "past-due",
@@ -527,6 +531,7 @@ describe("the catalog", () => {
       ]),
     );
     expect(table).toEqual({
+      mind: ["Mind", "Mind", "mind", 360, 320],
       today: ["The day", "Day", "day", 320, 320],
       status: ["Status", "Status", "day", 230, 150],
       "past-due": ["Past their date", "Past", "day", 230, 150],
@@ -595,8 +600,10 @@ describe("the catalog", () => {
     }
   });
 
-  test("lists the four built in layouts in order, each its own base", () => {
+  test("lists the five built in layouts in order, the Mind first, each its own base", () => {
+    expect(MIND_LAYOUT_ON).toBe(true);
     expect(BUILT_IN_LAYOUTS.map((meta) => [meta.id, meta.title, meta.base])).toEqual([
+      ["mind", "Mind", "mind"],
       ["today", "Today", "today"],
       ["week", "Week", "week"],
       ["quests", "Quests", "quests"],
@@ -604,8 +611,8 @@ describe("the catalog", () => {
     ]);
   });
 
-  test("holds at most twelve layouts, and the widths the classes change at", () => {
-    expect(MAX_LAYOUTS).toBe(12);
+  test("holds at most thirteen layouts, and the widths the classes change at", () => {
+    expect(MAX_LAYOUTS).toBe(13);
     expect(TILES_MIN_WIDTH).toBe(1024);
     expect(WIDE_MIN_WIDTH).toBe(1600);
   });
@@ -640,21 +647,24 @@ describe("the catalog", () => {
   });
 });
 
-describe("the twelve default arrangements", () => {
+describe("the fifteen default arrangements", () => {
   const expected: Record<ScreenClass, Record<BuiltInLayoutId, string>> = {
     wide: {
+      mind: "h58([mind]|[calendar,today])",
       today: "h50(h50(v67([today]|[status])|v50([past-due]|[not-today]))|[calendar])",
       week: "h29(v56([not-today,past-due]|[today,status])|[calendar])",
       quests: "h30(v50([lanes]|[done])|h55([steps]|v50([side-quests]|[past-due])))",
       money: "h52([forecast]|h50(v50([accounts]|[hours])|v55([coming-up]|[ledger])))",
     },
     regular: {
+      mind: "h58([mind]|[calendar,today])",
       today: "h50([today,status,past-due,not-today]|[calendar])",
       week: "h30([not-today,past-due,today,status]|[calendar])",
       quests: "h36([lanes]|h50([steps]|[side-quests,past-due,done]))",
       money: "h58([forecast]|v50([accounts,hours]|[coming-up,ledger]))",
     },
     compact: {
+      mind: "[mind]",
       today: "[today,status,past-due,not-today,calendar]",
       week: "[calendar,not-today,past-due]",
       quests: "[lanes,steps,side-quests,past-due,done]",
@@ -662,7 +672,7 @@ describe("the twelve default arrangements", () => {
     },
   };
 
-  test("are the twelve trees of the plan's table", () => {
+  test("are the fifteen trees of the plan's table", () => {
     for (const cls of CLASSES) {
       for (const base of BASES) {
         expect(signature(defaultTree(cls, base)), `${cls} ${base}`).toBe(expected[cls][base]);
@@ -724,7 +734,7 @@ describe("the twelve default arrangements", () => {
   // sizes the Week layout has one split on each tiled class that lands on a
   // limit. That is correct behaviour and it is also the first thing that will
   // look wrong to whoever compares the desk against the mock, so it is pinned.
-  test("two of the eight tiled defaults draw one split at a limit at the reference size", () => {
+  test("two of the ten tiled defaults draw one split at a limit at the reference size", () => {
     const clamped: string[] = [];
     for (const cls of TILED) {
       for (const base of BASES) {

@@ -70,7 +70,7 @@
   padding-inline-start: 10px;
   border-inline-start: 3px solid var(--v2-money-attention);
   color: var(--v2-ink);
-  font: 600 13px/1.4 var(--v2-display);
+  font: 600 12px/1.4 var(--v2-display);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -102,7 +102,7 @@
 /* A quiet word over a figure: "Total", "Lowest". */
 [data-v2-root] .v2-money-label {
   color: var(--v2-ink-3);
-  font: 600 13px/1.2 var(--v2-display);
+  font: 600 12px/1.2 var(--v2-display);
 }
 
 /* A pane with nothing of its kind in this copy: said in words, in a box that
@@ -112,7 +112,7 @@
   border: 1px dashed var(--v2-edge);
   border-radius: 14px;
   color: var(--v2-ink-2);
-  font-size: 14px;
+  font-size: 15px;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -135,14 +135,14 @@
 [data-v2-root] .v2-money-name {
   min-width: 0;
   color: var(--v2-ink);
-  font: 600 14px/1.3 var(--v2-display);
+  font: 600 15px/1.3 var(--v2-display);
   overflow-wrap: anywhere;
 }
 
 [data-v2-root] .v2-money-date,
 [data-v2-root] .v2-money-when {
   color: var(--v2-ink-2);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.35;
 }
 
@@ -191,7 +191,7 @@
   align-items: center;
   gap: 5px;
   color: var(--v2-ink);
-  font: 600 11px/1.25 var(--v2-display);
+  font: 600 12px/1.25 var(--v2-display);
 }
 
 [data-v2-root] .v2-money-flag::before {
@@ -220,7 +220,7 @@
 [data-v2-root] .v2-money-mark {
   min-width: 0;
   color: var(--v2-ink-3);
-  font: 400 11px/1.3 var(--v2-text);
+  font: 400 12px/1.3 var(--v2-text);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -355,7 +355,7 @@
   padding: 0 4px;
   border-radius: 11px;
   color: var(--v2-ink-2);
-  font: 600 13px/1 var(--v2-display);
+  font: 600 12px/1 var(--v2-display);
   font-variant-numeric: tabular-nums;
 }
 
@@ -369,7 +369,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--v2-ink-3);
-  font: 500 11px/1 var(--v2-display);
+  font: 500 12px/1 var(--v2-display);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -380,7 +380,7 @@
 [data-v2-root] .v2-money-cell .v2-money-fig {
   align-self: flex-end;
   max-width: 100%;
-  font-size: clamp(11px, 2.3cqw, 15px);
+  font-size: clamp(12px, 2.3cqw, 15px);
   font-weight: 600;
   line-height: 1.2;
   overflow-wrap: anywhere;
@@ -409,7 +409,7 @@
 [data-v2-root] .v2-money-ends,
 [data-v2-root] .v2-money-estimate {
   color: var(--v2-ink-3);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -448,7 +448,7 @@
 
 [data-v2-root] .v2-money-note {
   color: var(--v2-ink-2);
-  font-size: 14px;
+  font-size: 15px;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -557,7 +557,7 @@
 
 [data-v2-root] .v2-money-meter-name {
   color: var(--v2-ink-2);
-  font: 600 13px/1.3 var(--v2-display);
+  font: 600 12px/1.3 var(--v2-display);
 }
 
 [data-v2-root] .v2-money-meter-value {
@@ -600,7 +600,7 @@
   align-items: center;
   gap: 6px;
   color: var(--v2-ink);
-  font: 600 13px/1.3 var(--v2-display);
+  font: 600 12px/1.3 var(--v2-display);
 }
 
 [data-v2-root] .v2-money-over::before {
@@ -649,7 +649,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--v2-ink);
-  font: 600 14px/1.3 var(--v2-display);
+  font: 600 15px/1.3 var(--v2-display);
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -662,7 +662,7 @@
 }
 
 [data-v2-root] .v2-money-tx .v2-money-fig {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -736,5 +736,5 @@
 
 [data-v2-root] .v2-money-more {
   color: var(--v2-ink-3);
-  font: 600 13px/1.2 var(--v2-display);
+  font: 600 12px/1.2 var(--v2-display);
 }

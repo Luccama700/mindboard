@@ -1,5 +1,6 @@
 "use client";
 
+import { signInTrip } from "@/app/auth/callback/way-back";
 import { createClient } from "@/utils/supabase/client";
 import { CALENDAR_SCOPES } from "@/utils/google/scopes";
 import Link from "next/link";
@@ -35,13 +36,12 @@ function LoginForm() {
     const rawNext = new URLSearchParams(window.location.search).get("next");
     const safeNext =
       rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null;
-    const callback = safeNext
-      ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`
-      : `${window.location.origin}/auth/callback`;
+    const trip = signInTrip(safeNext, new URL(window.location.href));
+    document.cookie = trip.cookie;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: callback,
+        redirectTo: trip.redirectTo,
         scopes: CALENDAR_SCOPES,
         queryParams: {
           access_type: "offline",

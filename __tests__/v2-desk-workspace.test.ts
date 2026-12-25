@@ -66,7 +66,7 @@ vi.mock("@/app/v2/_desk/pane-registry", async (importOriginal) => {
 import { sampleDesk } from "@/app/lib/v2/fixtures/sample-desk";
 import {
   BUILT_IN_LAYOUTS,
-  EMPTY_TILE_SET,
+  EMPTY_TILE_SET as NEW_DESK,
   PANES,
   arrangementOf,
   cssLayout,
@@ -98,6 +98,12 @@ import {
   type TilesState,
 } from "@/app/v2/_desk/use-tiles";
 import { MIN_SLACK, Workspace, deskStage, dividerVar, minVar } from "@/app/v2/_desk/workspace";
+
+// These tests drive the tile engine on a desk that opens on Today, as every
+// desk did before the Mind layout came on (Task G). The Mind layout is on the
+// rail here too; which layout a NEW desk opens on is pinned in
+// v2-mind-spine.test.ts.
+const EMPTY_TILE_SET = Object.freeze({ ...NEW_DESK, current: "today" }) as typeof NEW_DESK;
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -511,12 +517,13 @@ describe("the server draws every class (behaviour 5)", () => {
 });
 
 describe("flat and stable (behaviour 7)", () => {
-  test("is the fourteen frames in the catalog's order, then regular's dividers, then wide's", () => {
+  test("is the fifteen frames in the catalog's order, then regular's dividers, then wide's", () => {
     stubMedia(2000);
     const { container } = drawDesk(setCurrent(EMPTY_TILE_SET, "money"));
     const children = Array.from((container.querySelector(".v2-desk-stage") as HTMLElement).children);
-    expect(children.slice(0, 14).map((child) => child.getAttribute("data-pane"))).toEqual(PANE_IDS);
-    const rest = children.slice(14) as HTMLElement[];
+    expect(children.slice(0, PANE_IDS.length).map((child) => child.getAttribute("data-pane"))).toEqual(PANE_IDS);
+    expect(PANE_IDS).toHaveLength(15);
+    const rest = children.slice(PANE_IDS.length) as HTMLElement[];
     expect(rest.every((child) => child.classList.contains("v2-divider"))).toBe(true);
     const classes = rest.map((child) => child.dataset.class);
     expect(classes).toEqual([...classes].sort((a, b) => (a === b ? 0 : a === "regular" ? -1 : 1)));
@@ -698,12 +705,15 @@ describe("the rail (behaviour 10)", () => {
     const { container } = drawDesk(setCurrent(EMPTY_TILE_SET, "week"), "2026-04-15");
     const rail = container.querySelector(".v2-desk-rail") as HTMLElement;
     expect(rail.tagName).toBe("NAV");
-    const links = within(rail).getAllByRole("link");
+    // Elsewhere's links go to the old pages (lane F, v2-desk-tutorial.test.ts).
+    const links = within(rail).getAllByRole("link").filter((link) => link.closest(".v2-desk-elsewhere, .v2-desk-old-app") === null);
+    // The way back to the old app stands under them (v2-access.test.ts).
+    expect(rail.querySelector(".v2-desk-old-app")?.getAttribute("href")).toBe("/");
     expect(links.map((link) => link.textContent)).toEqual(BUILT_IN_LAYOUTS.map((meta) => meta.title));
     expect(links.map((link) => link.getAttribute("href"))).toEqual(
       BUILT_IN_LAYOUTS.map((meta) => `/v2/desk?layout=${meta.id}&date=2026-04-15`),
     );
-    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([null, "page", null, null]);
+    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([null, null, "page", null, null]);
   });
 
   test("lists every pane by group, marked where it is open in the layout on screen", () => {
@@ -711,11 +721,14 @@ describe("the rail (behaviour 10)", () => {
     const { container } = drawDesk(setCurrent(EMPTY_TILE_SET, "week"));
     const rail = container.querySelector(".v2-desk-rail") as HTMLElement;
     expect(Array.from(rail.querySelectorAll(".v2-desk-group h3")).map((h) => h.textContent)).toEqual([
+      DESK_COPY.groupMind,
       DESK_COPY.groupDay,
       DESK_COPY.groupQuests,
       DESK_COPY.groupMoney,
     ]);
     const items = Array.from(rail.querySelectorAll<HTMLElement>(".v2-desk-pane"));
+    // The Mind pane has its own group, first: in 1a, with the Mind layout off
+    // the rail, this is how a big screen opens it.
     expect(items.map((item) => item.dataset.pane)).toEqual(PANE_IDS);
     const open = Object.fromEntries(items.map((item) => [item.dataset.pane, item.dataset.open]));
     expect(open.calendar).toBe("compact regular wide");
@@ -784,16 +797,14 @@ describe("compact (behaviour 11)", () => {
     const { container } = drawDesk();
     const bar = container.querySelector(".v2-desk-bar") as HTMLElement;
     const tabs = within(bar).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Day", "Status", "Past", "Did not fit", "Calendar"]);
-    expect(tabs.map((tab) => tab.getAttribute("aria-selected"))).toEqual([
-      "true",
-      "false",
-      "false",
-      "false",
-      "false",
-    ]);
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    // Four tabs are drawn; the fifth is under More (lane C), which comes before Arrange.
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Day", "Status", "Past", "Did not fit"]);
+    expect(tabs.map((tab) => tab.getAttribute("aria-selected"))).toEqual(["true", "false", "false", "false"]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1, -1]);
     expect(tabs[1].getAttribute("aria-controls")).toBe(frameId("status"));
+    expect(Array.from(bar.querySelectorAll<HTMLElement>("[data-more]")).map((item) => item.dataset.more)).toEqual([
+      "calendar",
+    ]);
   });
 
   test("shows the pane a tab is pressed for, through the engine, on the phone only", async () => {
@@ -823,6 +834,12 @@ describe("compact (behaviour 11)", () => {
       fireEvent.keyDown(past, { key: "End" });
     });
     expect(shownOf(container, "calendar")).toBe("compact regular wide");
+    // Calendar is under More: in front now, it is still not drawn as a fifth tab
+    // (that pushed Arrange off a 390px phone). More carries its mark and the focus (lane C).
+    expect(within(bar).queryByRole("tab", { name: "Calendar" })).toBeNull();
+    const more = bar.querySelector(".v2-desk-more-toggle") as HTMLElement;
+    expect(more.getAttribute("aria-current")).toBe("true");
+    expect(document.activeElement).toBe(more);
     for (const pane of PANE_IDS) expect(counts.unmounted.get(pane) ?? 0, pane).toBe(0);
   });
 });

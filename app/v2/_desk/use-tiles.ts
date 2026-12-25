@@ -11,6 +11,10 @@
 // class and lets the stylesheet choose (desk.css). The class is read from
 // `matchMedia` in an effect, after hydration, so the browser's first render
 // produces exactly the markup the server sent.
+//
+// UNDO RIDES ALONG. The state also holds the undo ring (tiles/undo.ts): every
+// change that went through leaves the arrangement from before it there, and
+// `undo` puts the newest one back through the same `withArrangement`.
 
 import { useEffect, useReducer } from "react";
 
@@ -26,6 +30,7 @@ import {
   movePane,
   moveTab,
   openPane,
+  openPanes,
   removeLayout,
   renameLayout,
   resetLayout,
@@ -42,6 +47,20 @@ import {
   type Workspace,
   type Zone,
 } from "@/app/lib/v2/tiles";
+import {
+  EMPTY_UNDO,
+  cutUndo,
+  findUndo,
+  forgetLayout,
+  isOtherHalf,
+  keepUndo,
+  peekUndo,
+  popUndo,
+  pushUndo,
+  type UndoKind,
+  type UndoRing,
+  type UndoStep,
+} from "@/app/lib/v2/tiles/undo";
 
 /**
  * The layout an action was worked out on: a divider's split and size, a menu's
@@ -98,6 +117,12 @@ export type TilesAction =
    * cannot be closed here, or is open there already, moves nowhere.
    */
   | ({ type: "sendPane"; cls: ScreenClass; pane: PaneId; to: LayoutId; workspace: Workspace | null } & WorkedOn)
+  /**
+   * Put back the arrangement from before the last change on this layout and
+   * class (undo.ts). `layout` as for the other actions: an undo worked out on
+   * a layout that is no longer on screen does nothing.
+   */
+  | ({ type: "undo"; cls: ScreenClass } & Partial<WorkedOn>)
   | LayoutAction;
 
 /** What changes the desk's list of layouts rather than one arrangement: one engine call each. */
@@ -184,12 +209,145 @@ export interface TilesState {
   set: TileSet;
   /** null until the browser has said how wide it is. */
   cls: ScreenClass | null;
+  /**
+   * What undo can take back, per layout and class. Optional, so a state built
+   * as `{ set, cls }` is a state with nothing to undo.
+   */
+  undo?: UndoRing;
+}
+
+/**
+ * What a change that went through is called on the Undo control, or null for
+ * one that is not a step: bringing a tab forward chooses what to look at and
+ * changes no layout, so it is never pushed.
+ */
+function undoKindOf(action: TilesAction, before: Arrangement, after: Arrangement): UndoKind | null {
+  switch (action.type) {
+    case "ratio":
+      return "resized";
+    case "equalize":
+      return "evened";
+    case "close":
+      return "closed";
+    case "open":
+      return "opened";
+    case "maximize":
+      return after.maximized === action.pane && before.maximized !== action.pane ? "maximized" : "restored";
+    case "moveTab":
+      return "reordered";
+    case "move":
+    case "sendPane":
+      return "moved";
+    default:
+      return null;
+  }
+}
+
+function stepFor(action: TilesAction, before: Arrangement, after: Arrangement): UndoStep | null {
+  const kind = undoKindOf(action, before, after);
+  if (kind === null) return null;
+  return { before, kind, pane: "pane" in action ? action.pane : null };
+}
+
+/** The state with a new set, and the ring it goes with. Unchanged parts come back by reference. */
+function withSet(state: TilesState, set: TileSet, undo: UndoRing): TilesState {
+  if (set === state.set && undo === ringOf(state)) return state;
+  return undo === EMPTY_UNDO && state.undo === undefined ? { ...state, set } : { ...state, set, undo };
+}
+
+function ringOf(state: TilesState): UndoRing {
+  return state.undo ?? EMPTY_UNDO;
+}
+
+/**
+ * A set that came from outside the reducer (the saved desk, another tab):
+ * every layout and class whose arrangement it changed loses its steps, which
+ * were taken on an arrangement that is no longer the one on screen.
+ */
+function replaced(state: TilesState, set: TileSet): TilesState {
+  const ring = keepUndo(ringOf(state), (layout, cls) =>
+    set.layouts.some((meta) => meta.id === layout) &&
+    state.set.layouts.some((meta) => meta.id === layout) &&
+    arrangementOf(set, layout, cls) === arrangementOf(state.set, layout, cls),
+  );
+  return withSet(state, set, ring);
+}
+
+/** Undo on the layout on screen: the newest step's arrangement put back, and the step gone. */
+function undone(state: TilesState, action: Extract<TilesAction, { type: "undo" }>): TilesState {
+  const layout = state.set.current;
+  if (action.layout !== undefined && action.layout !== layout) return state;
+  const ring = ringOf(state);
+  const step = peekUndo(ring, layout, action.cls);
+  if (step === null) return state;
+  // A step that would change nothing (the arrangement got back there another
+  // way) is dropped all the same, so the next press takes the one before it.
+  const set = withArrangement(state.set, layout, action.cls, step.before);
+  const rest = popUndo(ring, layout, action.cls);
+  if (step.other === undefined) return withSet(state, set, rest);
+  const [both, ringAfter] = otherHalfUndone(set, rest, layout, action.cls, step);
+  return withSet(state, both, ringAfter);
+}
+
+/**
+ * The other layout of a move between layouts, put back with this one
+ * (undo.ts, "a move to another layout"). Unchanged there since the move: its
+ * snapshot, and its half of the step popped. Changed: one engine call on what
+ * is there now, the pane taken out (or put back, at the engine's first leaf,
+ * as on the phone: an undo carries no workspace), and its half dropped with
+ * every newer step there. A layout that is gone has nothing to put back.
+ */
+function otherHalfUndone(
+  set: TileSet,
+  ring: UndoRing,
+  layout: LayoutId,
+  cls: ScreenClass,
+  step: UndoStep,
+): [TileSet, UndoRing] {
+  const other = step.other;
+  if (other === undefined || !set.layouts.some((meta) => meta.id === other.layout)) return [set, ring];
+  const there = other.layout;
+  const half = findUndo(ring, there, cls, (candidate) => isOtherHalf(candidate, step, layout));
+  const newest = peekUndo(ring, there, cls);
+  const now = arrangementOf(set, there, cls);
+  if (now === other.after && newest !== null && isOtherHalf(newest, step, layout)) {
+    return [withArrangement(set, there, cls, other.before), popUndo(ring, there, cls)];
+  }
+  const pane = step.pane;
+  let fixed = now;
+  if (pane !== null) {
+    const wasOpen = openPanes(other.before.tree).includes(pane);
+    const isOpen = openPanes(now.tree).includes(pane);
+    if (isOpen && !wasOpen) fixed = closePane(now, pane);
+    else if (wasOpen && !isOpen) fixed = openPane(now, pane, null);
+  }
+  return [fixed === now ? set : withArrangement(set, there, cls, fixed), half < 0 ? ring : cutUndo(ring, there, cls, half)];
+}
+
+/** The ring after a layout action: a reset is a step back to what it reset, a deleted layout takes its steps. */
+function ringAfterLayout(ring: UndoRing, before: TileSet, action: LayoutAction): UndoRing {
+  switch (action.type) {
+    case "removeLayout":
+      return forgetLayout(ring, action.id);
+    case "resetLayout":
+      return pushUndo(ring, action.id, action.cls, {
+        before: arrangementOf(before, action.id, action.cls),
+        kind: "reset",
+        pane: null,
+      });
+    default:
+      return ring;
+  }
 }
 
 /**
  * The reducer, pure. An action that changes nothing hands back the same state,
  * so React skips the render, and an engine refusal (a layout the desk does not
  * have, a pane that is not open) is exactly that.
+ *
+ * Every change that went through pushes the arrangement from before it onto
+ * the undo ring of the layout and class it fell on (both layouts, for a pane
+ * sent to another); `undo` takes the newest one back.
  */
 export function tilesReducer(state: TilesState, action: TilesAction): TilesState {
   switch (action.type) {
@@ -200,15 +358,34 @@ export function tilesReducer(state: TilesState, action: TilesAction): TilesState
       return set === state.set ? state : { ...state, set };
     }
     case "replace":
-      return action.set === state.set ? state : { ...state, set: action.set };
+      return action.set === state.set ? state : replaced(state, action.set);
+    case "undo":
+      return undone(state, action);
     case "sendPane": {
       const set = sentSet(state.set, action);
-      return set === state.set ? state : { ...state, set };
+      if (set === state.set) return state;
+      const here = state.set.current;
+      // One move, one step on each layout, each naming the other half, so an
+      // undo on either takes the whole move back.
+      let ring = ringOf(state);
+      for (const [layout, otherLayout] of [[here, action.to], [action.to, here]] as const) {
+        const before = arrangementOf(state.set, layout, action.cls);
+        const step = stepFor(action, before, arrangementOf(set, layout, action.cls));
+        if (step === null) continue;
+        const other = {
+          layout: otherLayout,
+          before: arrangementOf(state.set, otherLayout, action.cls),
+          after: arrangementOf(set, otherLayout, action.cls),
+        };
+        ring = pushUndo(ring, layout, action.cls, { ...step, other });
+      }
+      return withSet(state, set, ring);
     }
     default: {
       if (isLayoutAction(action)) {
         const set = changedSet(state.set, action);
-        return set === state.set ? state : { ...state, set };
+        if (set === state.set) return state;
+        return withSet(state, set, ringAfterLayout(ringOf(state), state.set, action));
       }
       const layout = state.set.current;
       // Worked out on another layout (one switched in under it): nothing.
@@ -217,9 +394,18 @@ export function tilesReducer(state: TilesState, action: TilesAction): TilesState
       const after = changed(before, action);
       if (after === before) return state;
       const set = withArrangement(state.set, layout, action.cls, after);
-      return set === state.set ? state : { ...state, set };
+      if (set === state.set) return state;
+      const step = stepFor(action, before, after);
+      const ring = step === null ? ringOf(state) : pushUndo(ringOf(state), layout, action.cls, step);
+      return withSet(state, set, ring);
     }
   }
+}
+
+/** The step Undo would take back on the layout and class on screen, or null (nothing to undo, or no class yet). */
+export function undoStepOf(state: TilesState): UndoStep | null {
+  if (state.cls === null) return null;
+  return peekUndo(ringOf(state), state.set.current, state.cls);
 }
 
 /** The media queries the stylesheet switches on, from the engine's own thresholds. */
@@ -249,6 +435,8 @@ export function useTiles(initial: TileSet): {
   set: TileSet;
   /** null until the browser has said how wide it is: the first render is the server's. */
   cls: ScreenClass | null;
+  /** What Undo would take back on the layout and class on screen, or null. */
+  undo: UndoStep | null;
   dispatch(action: TilesAction): void;
 } {
   const [state, dispatch] = useReducer(tilesReducer, initial, (set: TileSet) => ({
@@ -273,7 +461,7 @@ export function useTiles(initial: TileSet): {
     };
   }, []);
 
-  return { set: state.set, cls: state.cls, dispatch };
+  return { set: state.set, cls: state.cls, undo: undoStepOf(state), dispatch };
 }
 
 // ------------------------------------------------------------- the address

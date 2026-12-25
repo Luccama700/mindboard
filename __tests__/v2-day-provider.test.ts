@@ -143,6 +143,8 @@ describe("the day provider is the planner Today ran", () => {
         title: titles.get(block.id),
         start: block.start,
         end: block.end,
+        // Task G: room view hides a private task's planned block by its task.
+        taskId: block.taskId,
       }));
     expect(expected.length).toBeGreaterThan(1);
     expect(now().planned).toEqual(expected);
@@ -324,6 +326,12 @@ describe("workedIds", () => {
         "onDone",
         "onSkip",
         "onEnergy",
+        // Task G: a "Plan for" drop from the Mind, which plans a task for a
+        // slot on this page; it finishes nothing.
+        "onPlanFor",
+        "canPlan",
+        // Stage 1 fix pass: a plan made on the sample can be taken back.
+        "onUnplan",
       ].sort(),
     );
     const source = readFileSync(path.join(ROOT, "app/v2/_components/day-provider.tsx"), "utf8");

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { createServiceClient } from "@/utils/supabase/service";
 import { ownerUserId, userTimeZone, workerAllowedUserIds } from "@/app/lib/mcp/config";
-import { reelRefFromCapture } from "@/app/lib/reels/detect";
+import { dropReelPageDump, reelRefFromCapture } from "@/app/lib/reels/detect";
 import { readVaultCredentials, revalidateVaultTree } from "@/app/lib/brain/vault";
 import { VAULT_NOT_CONFIGURED_MESSAGE } from "@/app/lib/mcp/capture";
 import {
@@ -62,9 +62,14 @@ export async function POST(request: Request) {
     );
   }
 
+  // Detect the reel before writing: once its link is out, an HTML page dump
+  // that came with the share is dropped instead of saved to Inbox/.
+  const reel = reelRefFromCapture(parsed.value);
+  const note = dropReelPageDump(parsed.value, reel);
+
   const written = await createQuickNote(
     credentials,
-    parsed.value,
+    note,
     new Date(),
     await userTimeZone(createServiceClient(), ownerUserId()),
   );
@@ -77,7 +82,6 @@ export async function POST(request: Request) {
   // download + transcribe (docs/reel-capture-plan.md). Best-effort: a failed
   // enqueue never fails the capture — the note (with the link) is already
   // saved. Only when the worker serves this owner.
-  const reel = reelRefFromCapture(parsed.value);
   let reelQueued = false;
   if (reel && workerAllowedUserIds().includes(ownerUserId())) {
     const { error } = await createServiceClient()

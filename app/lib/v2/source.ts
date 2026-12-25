@@ -1,8 +1,9 @@
 // What a v2 page may show, decided in one place.
 //
-// There are two sources on this branch and neither reads a database: the sample
-// day, which is invented, and a read only snapshot folder of one account's own
-// data. The three checks below used to be written out inside the Today page.
+// Two of the sources read no database: the sample day, which is invented, and a
+// read only snapshot folder of one account's own data. The third, the signed in
+// account's own data, is the desk's alone and is described at the end of this
+// comment. The three checks below used to be written out inside the Today page.
 // They are here because a second page now needs the same three, and two copies
 // of a gate is how one of them comes to be wrong. Every page under app/v2 asks
 // this module and reads no environment variable itself; a test pins that.
@@ -51,16 +52,35 @@
 // (./loopback.ts), because when it lived in either of the two they imported each
 // other, and a cycle held up by a comment is a trap for whoever edits next. A
 // test pins the direction.
+//
+// THE LIVE SOURCE is the only one production ever answers with, and a page gets
+// it only by asking for it by name (`"or-live"`), so Today, Week and the pane
+// gallery, which have nowhere to put it, stay refused in production exactly as
+// they were. It comes LAST: a preview showing the sample goes on showing the
+// sample. Saying "live" says nothing about who is asking. That is
+// `requireViewer` (./viewer.ts), and no live read starts before it. The one
+// constant that closes all of this is in ./live-switch.ts.
 
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { fixturesEnabled } from "@/app/lib/v2/fixtures/sample-day";
 import { localSnapshotDir } from "@/app/lib/v2/local/snapshot";
+import { LIVE_DESK_OPEN } from "@/app/lib/v2/live-switch";
 import { isLoopbackHost } from "@/app/lib/v2/loopback";
 
-/** Where a v2 page's data comes from. There is no third one on this branch. */
+/** Where a v2 page's data comes from, when nobody has to be signed in for it. */
 export type ScreenSource = { kind: "sample" } | { kind: "local"; dir: string };
+
+/** The same, for a page that can also show the signed in account's own data. */
+export type DeskSource = ScreenSource | { kind: "live" };
+
+/** The variables the gate decides from. */
+interface GateEnv {
+  V2_FIXTURES?: string;
+  V2_LOCAL_SNAPSHOT?: string;
+  VERCEL_ENV?: string;
+}
 
 /**
  * What this page may show, or null for nothing at all.
@@ -70,14 +90,13 @@ export type ScreenSource = { kind: "sample" } | { kind: "local"; dir: string };
  * committed to 200 to start the stream, and a `notFound()` after an await cannot
  * change the status any more.
  */
-export function screenSource(env: {
-  V2_FIXTURES?: string;
-  V2_LOCAL_SNAPSHOT?: string;
-  VERCEL_ENV?: string;
-}): ScreenSource | null {
+export function screenSource(env: GateEnv): ScreenSource | null;
+export function screenSource(env: GateEnv, live: "or-live"): DeskSource | null;
+export function screenSource(env: GateEnv, live?: "or-live"): DeskSource | null {
   if (fixturesEnabled(env)) return { kind: "sample" };
   const dir = localSnapshotDir(env);
-  return dir === null ? null : { kind: "local", dir };
+  if (dir !== null) return { kind: "local", dir };
+  return live === "or-live" && LIVE_DESK_OPEN ? { kind: "live" } : null;
 }
 
 /**
@@ -92,8 +111,8 @@ export function screenSource(env: {
  * streaming guide, "Status codes"). The status is cosmetic here: what matters is
  * that the owner's day is not in the response, and it is not.
  */
-export async function requireLoopback(source: ScreenSource): Promise<void> {
-  if (source.kind === "sample") return;
+export async function requireLoopback(source: DeskSource): Promise<void> {
+  if (source.kind !== "local") return;
   const host = (await headers()).get("host");
   if (!isLoopbackHost(host)) notFound();
 }

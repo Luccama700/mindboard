@@ -33,11 +33,15 @@ export type ScreenClass = "compact" | "regular" | "wide";
 /** A built in layout's id, or one of the user's: `u1`, `u2`, and so on. */
 export type LayoutId = string;
 
-/** The four layouts every desk has. */
-export type BuiltInLayoutId = "today" | "week" | "quests" | "money";
+/**
+ * The built in layouts. `mind` is in the type before it is on the rail: the
+ * catalog's MIND_LAYOUT_ON decides whether a desk carries it, and until it is
+ * on a desk has the other four and a stored base of `mind` reads as the first.
+ */
+export type BuiltInLayoutId = "mind" | "today" | "week" | "quests" | "money";
 
 /** Where a pane is listed in the pane list. */
-export type PaneGroup = "day" | "quests" | "money";
+export type PaneGroup = "mind" | "day" | "quests" | "money";
 
 /**
  * One view setting a pane offers, with its choices fixed in the catalog.

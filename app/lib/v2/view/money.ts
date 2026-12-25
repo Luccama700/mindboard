@@ -237,12 +237,12 @@ export const MONEY_COPY = {
   /** Beside a stale pane's main figure: it is what was last known, not what is. */
   lastKnownTag: "Last known",
   /** Under a forecast the source stops short of the span. `{date}` is its last day. */
-  endsOn: "The forecast in this copy ends on {date}.",
+  endsOn: "The forecast ends on {date}.",
   empty: {
-    forecast: "No forecast in this copy.",
-    accounts: "No accounts in this copy.",
-    coming: "No bills or pay with a date in this span.",
-    ledger: "No transactions in this copy.",
+    forecast: "No forecast yet. It starts from an account and its balance.",
+    accounts: "No accounts yet. You add one on the old money page.",
+    coming: "No bills or pay with a date in this span. Repeating ones are set on the old Finance setup page.",
+    ledger: "No transactions yet. Money in and out shows here once it is logged.",
     hours: "No weekly target or cap is set.",
   },
 } as const;
