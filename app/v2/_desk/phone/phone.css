@@ -65,6 +65,12 @@
     display: none;
   }
 
+  /* The pane is scrolled: the top went with it (top-away.ts). */
+  [data-v2-root] .v2-desk[data-top="away"] > .v2-desk-notes-compact,
+  [data-v2-root] .v2-desk[data-top="away"] .v2-guide-compact {
+    display: none;
+  }
+
   /* The bars and their lists over the pane: a pane's own sticky bar is at 3. */
   [data-v2-root] .v2-desk > .v2-desk-top {
     z-index: 12;
@@ -197,11 +203,6 @@
     text-align: left;
     text-decoration: underline dotted var(--v2-ink-3);
     text-underline-offset: 3px;
-  }
-
-  [data-v2-root] .v2-next-fresh {
-    flex: 1 1 110px;
-    margin: 0;
   }
 
   [data-v2-root] .v2-next-offline {
@@ -432,6 +433,19 @@
 
   [data-v2-root] .v2-phone-acts button {
     color: var(--v2-ink-2);
+  }
+
+  [data-v2-root] .v2-phone-about {
+    margin-top: 6px;
+    padding-bottom: 6px;
+    border-top: 1px solid var(--v2-edge);
+  }
+
+  [data-v2-root] .v2-phone-about .v2-zone-note a {
+    display: flex;
+    padding: 0;
+    font: inherit;
+    text-decoration: underline;
   }
 }
 
