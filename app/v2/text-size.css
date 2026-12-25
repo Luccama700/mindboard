@@ -673,6 +673,10 @@
         font-size: calc(15px * var(--v2-type));
         line-height: 1.2
     }
+    [data-v2-root][data-v2-text] .v2-phone-about .v2-zone-note a {
+        font-size: inherit;
+        line-height: inherit
+    }
 }
 @media (pointer: coarse) {
     [data-v2-root][data-v2-text] :is(input:not([type="color"], [type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
