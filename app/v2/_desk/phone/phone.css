@@ -79,6 +79,12 @@
     height: var(--v2-top-h, 0px);
   }
 
+  /* The Mind's bar stays on screen for its Undo. With nothing to undo it
+     scrolls away with the rest. */
+  [data-v2-root] .v2-desk .v2-mind-bar:has([data-mind-undo][aria-disabled="true"]) {
+    position: static;
+  }
+
   [data-v2-root] .v2-desk > .v2-desk-notes-compact {
     position: relative;
     z-index: 5;
